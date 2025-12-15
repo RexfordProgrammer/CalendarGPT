@@ -5,8 +5,8 @@ import string
 from typing import List
 os.environ["AWS_REGION"] = "us-east-1"
 os.environ["AWS_DEFAULT_REGION"] = "us-east-1"
-from db_tools import save_user_message #pylint: disable=wrong-import-position
-from agent_orchestrator_main import call_orchestrator #pylint: disable=wrong-import-position
+from on_send_message.db_tools import save_user_message #pylint: disable=wrong-import-position
+from on_send_message.agent_orchestrator_main import call_orchestrator #pylint: disable=wrong-import-position
 
 def generate_random_string(length: int = 10) -> str:
     """Generates a random token for connecting to dynamodb"""

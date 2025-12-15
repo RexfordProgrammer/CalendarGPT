@@ -1,30 +1,31 @@
-"""This fine is the package declaration of tools"""
+"""The package declaration of tools"""
 # TODO: Refactoring here would probably be ensuring all tools respond never as as dict
 ## then removing the dict option as a dict return object in the declations of pydantic models 
 
 from typing import List
-from pydantic_input_comps import (
+from pydantic_types.pydantic_input_comps import (
     ToolSpecsBundle,
     FullToolSpec,
     ToolConfigItem,
 )
-from pydantic_models import (
+
+from pydantic_types.pydantic_models import (
     ToolConfig,
     ToolResultContentBlock,
 )
 
 from . import (
     fetch_models_of_make_year,
-    fetch_gas_mileage,
-    fetch_safety_ratings,
-    fetch_price_of_car
+    # fetch_gas_mileage,
+    # fetch_safety_ratings,
+    # fetch_price_of_car
 )
 
 ALL_TOOLS = [
     fetch_models_of_make_year,
-    fetch_gas_mileage,
-    fetch_safety_ratings,
-    fetch_price_of_car
+    # fetch_gas_mileage,
+    # fetch_safety_ratings,
+    # fetch_price_of_car
 ]
 
 from small_model_api_summarizer import create_summary_result_block

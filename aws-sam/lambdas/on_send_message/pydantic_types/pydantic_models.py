@@ -2,9 +2,9 @@
 
 from typing import Any, Dict, List, Literal, Optional, Union
 from pydantic import BaseModel
-from pydantic_input_comps import (SystemPrompt, InferenceConfig, 
-                                  TextContentBlock, ToolConfig, ToolResultContentBlock)
-from pydantic_resp_comps import Usage, ToolUse, ToolUseContentBlock
+from .pydantic_input_comps import (SystemPrompt, InferenceConfig,
+                                   TextContentBlock, ToolConfig, ToolResultContentBlock)
+from .pydantic_resp_comps import Usage, ToolUse, ToolUseContentBlock
 
 ### Shared objects in both responses and inputs
 ContentBlock = Union[TextContentBlock, ToolUseContentBlock, ToolResultContentBlock]

@@ -7,7 +7,8 @@ import botocore
 
 from db_tools import (build_history_messages, save_assistant_message, save_user_tool_results)
 
-from pydantic_types.pydantic_input_comps import (FullToolSpec, ToolConfig, ToolSpecsBundle, ToolResultContentBlock)
+from pydantic_types.pydantic_input_comps import (FullToolSpec, ToolConfig, 
+                                                 ToolSpecsBundle, ToolResultContentBlock)
 from pydantic_types.pydantic_resp_comps import (ToolUse)
 from pydantic_types.pydantic_models import (ConversePayload, ConverseResponse, Message)
 from tools import tool_specs, output_tool_specs, dispatch
@@ -52,7 +53,7 @@ def call_orchestrator(connection_id: str, apigw, debug = True) -> None:
             err = f"Model call failed: {e}"
             emitter.emit(err)
             break
-        
+
         save_assistant_message(connection_id, response) # persists and returns message
         assistant_text = response.get_text()
         history.append(response.output.message)
