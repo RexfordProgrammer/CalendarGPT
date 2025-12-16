@@ -10,8 +10,8 @@ from urllib.parse import urlparse, parse_qs
 
 import websockets
 
-from agent_orchestrator_main import call_orchestrator
-from db_tools import save_user_message
+from on_send_message.agent_orchestrator_main import call_orchestrator
+from on_send_message.db_tools import save_user_message
 
 # -----------------------------
 # Fake API Gateway Management

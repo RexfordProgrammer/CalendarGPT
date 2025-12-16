@@ -1,8 +1,8 @@
 """Builds system Prompt"""
 import os
 from typing import List 
-from .pydantic_types.pydantic_input_comps import FullToolSpec, SystemPrompt
 from datetime import datetime
+from .pydantic_types.pydantic_input_comps import FullToolSpec, SystemPrompt
 
 def build_system_prompt(specs: List[FullToolSpec], turn: int, max_turns: int) -> SystemPrompt:
     """

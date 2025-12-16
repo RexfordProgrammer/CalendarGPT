@@ -16,6 +16,8 @@ backend/lambdas/ws/on_login_lambda/package/
 # Logs and temp files
 *.log
 *.tmp
+*.pickle
+credentials.json
 backend/lambdas/ws/on_send_message_lambda/function.zip
 /backend/lambdas/ws/on_login_lambda/package
 backend/lambdas/on_default_lambda/function.zip
