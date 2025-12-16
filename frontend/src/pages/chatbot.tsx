@@ -31,7 +31,9 @@ function App() {
     const protocol = window.location.protocol === "https:" ? "wss" : "ws";
     const token = getDevToken();
 
-    const wsUrl = `${protocol}://${WS_HOST}:${WS_PORT}/?token=${encodeURIComponent(token)}`;
+    const wsUrl = `${protocol}://${WS_HOST}:${WS_PORT}/?token=${encodeURIComponent(
+      token
+    )}`;
     const socket = new WebSocket(wsUrl);
     socketRef.current = socket;
 
@@ -89,12 +91,11 @@ function App() {
 
   return (
     <>
+      <div className="flex min-h-screen min-w-screen items-center justify-center">
       <div className="futuristic-bg" aria-hidden="true" />
-
-      <section className="card futuristic-card max-w-md mx-auto">
-        <h1 className="glow">Car Suggestion Tool</h1>
-
-        <div className="chat-window border rounded p-2 h-64 overflow-y-auto text-left bg-black/30 text-black">
+      <section className="card futuristic-card ">
+        <h1 className="glow">Rex's Personal AI Assistant</h1>
+        <div className="chat-window border rounded text-left text-black">
           {messages.map((msg, i) => (
             <div key={i} className="mb-1">
               {msg}
@@ -112,13 +113,18 @@ function App() {
             placeholder={connected ? "Type your message…" : "Not connected"}
             disabled={!connected}
           />
-          <button className="btn" type="button" onClick={sendMessage} disabled={!connected}>
+          <button
+            className="btn"
+            type="button"
+            onClick={sendMessage}
+            disabled={!connected}
+          >
             Send
           </button>
         </div>
-
-        <div className="divider" role="separator" aria-hidden="true" />
       </section>
+      <div className="divider" role="separator" aria-hidden="true" />
+    </div>
     </>
   );
 }

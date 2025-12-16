@@ -55,10 +55,23 @@ async def on_connect(connection_id: str, token: Optional[str] = None):
 async def on_disconnect(connection_id: str):
     print(f"[DISCONNECT] {connection_id}")
 
+from collections import defaultdict
+import asyncio
+
+locks = defaultdict(asyncio.Lock)
+
 async def on_send_message(connection_id: str, message: str, apigw: LocalApiGateway):
-    save_user_message(connection_id, message)
-    # call_orchestrator is synchronous (Lambda-style)
-    call_orchestrator(connection_id, apigw, True)
+    async with locks[connection_id]:  # ensures 1 in-flight per connection
+        save_user_message(connection_id, message)
+
+        loop = asyncio.get_running_loop()
+        await loop.run_in_executor(
+            None,  # default thread pool
+            call_orchestrator,
+            connection_id,
+            apigw,
+            True,
+        )
 
 # -----------------------------
 # WebSocket Server
