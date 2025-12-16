@@ -2,7 +2,7 @@
 HISTORY_WINDOW_SOFT_CLIP = 20 # The number of recent messages to always keep
 
 from typing import List
-from pydantic_types.pydantic_models import Message, ToolResultContentBlock,ToolUseContentBlock
+from .pydantic_types.pydantic_models import Message, ToolResultContentBlock,ToolUseContentBlock
 
 
 def prune_history(history: List[Message]) -> List[Message]:

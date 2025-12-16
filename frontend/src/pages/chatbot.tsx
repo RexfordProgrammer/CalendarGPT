@@ -2,77 +2,98 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "@/styles/style.css";
 
+const WS_HOST = "localhost";
+const WS_PORT = 8765;
+
+// Optional: stable dev token you can override
+const DEV_TOKEN_STORAGE_KEY = "dev_ws_token";
+const DEV_TOKEN_OVERRIDE: string | null = null; // <-- set a token string here if you want
+
+function getDevToken(): string {
+  if (DEV_TOKEN_OVERRIDE) return DEV_TOKEN_OVERRIDE;
+
+  let token = localStorage.getItem(DEV_TOKEN_STORAGE_KEY);
+  if (!token) {
+    token = crypto.randomUUID();
+    localStorage.setItem(DEV_TOKEN_STORAGE_KEY, token);
+  }
+  return token;
+}
+
 function App() {
   const [messages, setMessages] = useState<string[]>([]);
   const [input, setInput] = useState("");
   const [connected, setConnected] = useState(false);
 
   const socketRef = useRef<WebSocket | null>(null);
-useEffect(() => {
-  const token = localStorage.getItem("auth_token") || sessionStorage.getItem("auth_token");
-  if (!token) {
-    console.error("No auth token found");
-    return;
-  }
 
-  // Attach token as query param
-  const wsUrl = `wss://rnlcph5bha.execute-api.us-east-1.amazonaws.com/prodv1?token=${encodeURIComponent(token)}`;
-  const socket = new WebSocket(wsUrl);
-  socketRef.current = socket;
+  useEffect(() => {
+    const protocol = window.location.protocol === "https:" ? "wss" : "ws";
+    const token = getDevToken();
 
-  socket.onopen = () => {
-    setConnected(true);
-    setMessages((prev) => [...prev, "Connected"]);
-  };
+    const wsUrl = `${protocol}://${WS_HOST}:${WS_PORT}/?token=${encodeURIComponent(token)}`;
+    const socket = new WebSocket(wsUrl);
+    socketRef.current = socket;
 
-  socket.onmessage = (event) => {
-    //     payload = {"type": "bedrock_reply", "reply": bedrock_reply}
-    const reponsebody = JSON.parse(event.data)
-    setMessages((prev) => [...prev, "Bot: " + reponsebody.reply]);
-  };
+    socket.onopen = () => {
+      setConnected(true);
+      setMessages((prev) => [...prev, `Connected (${wsUrl})`]);
+    };
 
-  socket.onclose = () => {
-    setConnected(false);
-    setMessages((prev) => [...prev, "....Disconnected"]);
-  };
+    socket.onmessage = (event) => {
+      const raw = event.data;
 
-  socket.onerror = (err) => {
-    setMessages((prev) => [...prev, "...WebSocket error"]);
-    console.error("WebSocket error:", err);
-  };
+      // If server sends JSON: {"type":"bedrock_reply","reply":"..."}
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed?.reply) {
+          setMessages((prev) => [...prev, "Bot: " + String(parsed.reply)]);
+        } else {
+          setMessages((prev) => [...prev, "Server: " + raw]);
+        }
+      } catch {
+        // Non-JSON message
+        setMessages((prev) => [...prev, "Server: " + String(raw)]);
+      }
+    };
 
-  return () => {
-    socket.close();
-  };
-}, []);
+    socket.onclose = () => {
+      setConnected(false);
+      setMessages((prev) => [...prev, "....Disconnected"]);
+    };
 
+    socket.onerror = (err) => {
+      setMessages((prev) => [...prev, "...WebSocket error"]);
+      console.error("WebSocket error:", err);
+    };
 
-  // --- Send message handler ---
+    return () => {
+      socket.close();
+    };
+  }, []);
+
   const sendMessage = () => {
-    console.log("sending message");
-    if (socketRef.current && connected && input.trim() !== "") {
-          console.log("stringifying payload");
-      const payload = JSON.stringify({
-        action: "sendMessage",
-        text: input.trim(),
-      });
-      console.log(payload);
-      socketRef.current.send(payload);
+    if (!socketRef.current || !connected) return;
+    const text = input.trim();
+    if (!text) return;
 
-      setMessages((prev) => [...prev, "User: " + input.trim()]);
-      setInput("");
-    }
+    const payload = JSON.stringify({
+      action: "send_message",
+      body: text,
+    });
+
+    socketRef.current.send(payload);
+    setMessages((prev) => [...prev, "User: " + text]);
+    setInput("");
   };
 
   return (
     <>
-      {/* Background */}
       <div className="futuristic-bg" aria-hidden="true" />
 
       <section className="card futuristic-card max-w-md mx-auto">
         <h1 className="glow">Car Suggestion Tool</h1>
 
-        {/* Chat window */}
         <div className="chat-window border rounded p-2 h-64 overflow-y-auto text-left bg-black/30 text-black">
           {messages.map((msg, i) => (
             <div key={i} className="mb-1">
@@ -81,7 +102,6 @@ useEffect(() => {
           ))}
         </div>
 
-        {/* Input + send button */}
         <div className="flex mt-2 gap-2">
           <input
             className="input flex-1"
@@ -92,12 +112,7 @@ useEffect(() => {
             placeholder={connected ? "Type your message…" : "Not connected"}
             disabled={!connected}
           />
-          <button
-            className="btn"
-            type="button"
-            onClick={sendMessage}
-            disabled={!connected}
-          >
+          <button className="btn" type="button" onClick={sendMessage} disabled={!connected}>
             Send
           </button>
         </div>
@@ -108,7 +123,5 @@ useEffect(() => {
   );
 }
 
-// Mount
 createRoot(document.getElementById("app")!).render(<App />);
-
 export default App;

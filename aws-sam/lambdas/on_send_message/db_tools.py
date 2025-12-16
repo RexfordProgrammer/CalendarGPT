@@ -3,8 +3,8 @@ from decimal import Decimal
 from typing import Any, List
 import boto3
 from pydantic import ValidationError
-from pydantic_types.pydantic_input_comps import ToolResultContentBlock, TextContentBlock
-from pydantic_types.pydantic_models import ConverseResponse, Message
+from .pydantic_types.pydantic_input_comps import ToolResultContentBlock, TextContentBlock
+from .pydantic_types.pydantic_models import ConverseResponse, Message
 
 dynamodb = boto3.resource("dynamodb")
 messages_table = dynamodb.Table("messages")

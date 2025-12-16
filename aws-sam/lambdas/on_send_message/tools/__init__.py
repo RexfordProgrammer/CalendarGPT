@@ -3,32 +3,28 @@
 ## then removing the dict option as a dict return object in the declations of pydantic models 
 
 from typing import List
-from pydantic_types.pydantic_input_comps import (
+from on_send_message.pydantic_types.pydantic_input_comps import (
     ToolSpecsBundle,
     FullToolSpec,
     ToolConfigItem,
 )
 
-from pydantic_types.pydantic_models import (
+from on_send_message.pydantic_types.pydantic_models import (
     ToolConfig,
     ToolResultContentBlock,
 )
 
 from . import (
-    fetch_models_of_make_year,
-    # fetch_gas_mileage,
-    # fetch_safety_ratings,
-    # fetch_price_of_car
+    create_calendar_event,
+    get_calendar_events
 )
 
 ALL_TOOLS = [
-    fetch_models_of_make_year,
-    # fetch_gas_mileage,
-    # fetch_safety_ratings,
-    # fetch_price_of_car
+    create_calendar_event,
+    get_calendar_events
 ]
 
-from small_model_api_summarizer import create_summary_result_block
+# from small_model_api_summarizer import create_summary_result_block
 
 ### Name dedupe
 _tool_names: List[str] = [t.SPEC["toolSpec"]["name"] for t in ALL_TOOLS]
@@ -42,6 +38,7 @@ def tool_specs() -> List[FullToolSpec]:
 
 
 def dispatch(name: str, connection_id: str,
+             #TODO: Remove bedrock arg
              tool_input: dict, tool_use_id: str, bedrock,debug = True) -> ToolResultContentBlock:
     """
     Dispatch a tool by its exact name, execute it, and optionally summarize the result.
@@ -64,11 +61,11 @@ def dispatch(name: str, connection_id: str,
     if debug:
         print ("\n[No summary]", original_tool_result_block.toolResult.content)
 
-    summarized_tool: ToolResultContentBlock = create_summary_result_block(bedrock,
-                                                                         original_tool_result_block,
-                                                                         executed_tool.prompt())
+    # summarized_tool: ToolResultContentBlock = create_summary_result_block(bedrock,
+    #                                                                      original_tool_result_block,
+    #                                                                      executed_tool.prompt())
 
-    return summarized_tool
+    return original_tool_result_block
 
 def output_tool_specs() -> ToolSpecsBundle:
     """Bundles the Tool Specs into a single returned object"""

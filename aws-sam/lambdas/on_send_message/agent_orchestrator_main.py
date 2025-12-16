@@ -5,16 +5,16 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import boto3
 import botocore
 
-from db_tools import (build_history_messages, save_assistant_message, save_user_tool_results)
+from .db_tools import (build_history_messages, save_assistant_message, save_user_tool_results)
 
-from pydantic_types.pydantic_input_comps import (FullToolSpec, ToolConfig, 
+from .pydantic_types.pydantic_input_comps import (FullToolSpec, ToolConfig, 
                                                  ToolSpecsBundle, ToolResultContentBlock)
-from pydantic_types.pydantic_resp_comps import (ToolUse)
-from pydantic_types.pydantic_models import (ConversePayload, ConverseResponse, Message)
-from tools import tool_specs, output_tool_specs, dispatch
-from emitter import Emitter
-from system_prompt_builder import build_system_prompt
-from prune_history import prune_history
+from .pydantic_types.pydantic_resp_comps import (ToolUse)
+from .pydantic_types.pydantic_models import (ConversePayload, ConverseResponse, Message)
+from .tools import tool_specs, output_tool_specs, dispatch
+from .emitter import Emitter
+from .system_prompt_builder import build_system_prompt
+from .prune_history import prune_history
 
 bedrock = boto3.client(
     "bedrock-runtime",
