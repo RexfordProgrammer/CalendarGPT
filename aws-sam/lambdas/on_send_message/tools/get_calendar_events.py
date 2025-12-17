@@ -6,10 +6,8 @@ from .gsuite_tools.gsuite_auth import get_calendar_service
 from .gsuite_tools.gsuite_calendar_tools import get_calendar_events
 
 from on_send_message.pydantic_types.pydantic_models import (
-    ToolResultContentBlock, TextContentBlock
-)
-from on_send_message.pydantic_types.pydantic_input_comps import (
-    ToolResult, JsonContent, FullToolSpec, ToolSpec, ToolInputSchema
+    ToolResultContentBlock,  ToolResult, JsonContent, 
+    FullToolSpec, ToolSpec, ToolInputSchema
 )
 
 SPEC = FullToolSpec(

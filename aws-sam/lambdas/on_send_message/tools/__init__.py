@@ -3,15 +3,13 @@
 ## then removing the dict option as a dict return object in the declations of pydantic models 
 
 from typing import List
-from on_send_message.pydantic_types.pydantic_input_comps import (
-    ToolSpecsBundle,
-    FullToolSpec,
-    ToolConfigItem,
-)
 
 from on_send_message.pydantic_types.pydantic_models import (
     ToolConfig,
     ToolResultContentBlock,
+    ToolSpecsBundle,
+    FullToolSpec,
+    ToolConfigItem,
 )
 
 from . import (

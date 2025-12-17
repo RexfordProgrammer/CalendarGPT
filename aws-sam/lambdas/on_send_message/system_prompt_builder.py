@@ -2,7 +2,7 @@
 import os
 from typing import List 
 from datetime import datetime
-from .pydantic_types.pydantic_input_comps import FullToolSpec, SystemPrompt
+from .pydantic_types.pydantic_models import FullToolSpec, SystemPrompt
 
 def build_system_prompt(specs: List[FullToolSpec], turn: int, max_turns: int) -> SystemPrompt:
     """

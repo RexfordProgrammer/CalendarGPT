@@ -1,45 +1,26 @@
 @import "tailwindcss";
 
 /* =========================
-   Root Variables
+   Theme Variables
    ========================= */
 :root {
-  --base: #bbd8ed;
-  --surface: #cde3f3;
-  --surface-alt: #e1e9f4;
-  --white: #ffffff;
-  --accent: #832b30;
+  --bg: #0b1020;
+  --card-bg: rgba(20, 24, 48, 0.95);
+  --card-border: rgba(255, 255, 255, 0.08);
 
-  --bg: var(--surface);
-  --fg: var(--accent);
-  --muted: #7f5b5b;
-  --card: var(--surface-alt);
+  --accent: #4ea3ff;
+  --accent-soft: rgba(78, 163, 255, 0.25);
 
-  --btn-from: #9aaec0;
-  --btn-to: var(--accent);
-  --btn-hover-from: #b5d6ee;
-  --btn-hover-to: var(--accent);
+  --text-main: #ffffff;
+  --text-muted: #a9b2d6;
 
-  --radius: 1.5rem;
-  --shadow-lg: 0 6px 20px rgba(0, 0, 0, .12);
-  --ring: 0 0 0 3px rgba(131,43,48,.18);
-}
-
-/* Animate custom properties */
-@property --btn-from {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: #232b5d;
-}
-
-@property --btn-to {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: #2216c4;
+  --radius-lg: 1.25rem;
+  --radius-md: 0.75rem;
+  --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.4);
 }
 
 /* =========================
-   Global Reset / Base
+   Base Reset
    ========================= */
 *,
 *::before,
@@ -51,131 +32,127 @@ html,
 body {
   height: 100%;
   margin: 0;
-  overflow-x: clip;
-}
-
-@supports not (overflow: clip) {
-  html,
-  body {
-    overflow-x: hidden;
-  }
+  align-items: center;
 }
 
 body {
+  background: radial-gradient(
+    1200px 800px at 20% 10%,
+    #11183a 0%,
+    #070a12 60%
+  );
+  color: var(--text-main);
   font-family: system-ui, -apple-system, Segoe UI, Roboto, Inter, Arial, sans-serif;
-  line-height: 1.55;
-  background: var(--bg);
-  color: var(--fg);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  height: 100%;
   overflow: hidden;
 }
 
+/* =========================
+   App Root
+   ========================= */
 #app {
-  position: relative;
-  isolation: isolate;
+  min-height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* =========================
-   Cards
+   Card Layout
    ========================= */
-.card {
-  background: var(--card);
-  padding: 1.25rem;
-  border-radius: 14px;
-  box-shadow: var(--shadow-lg);
-}
-
 .futuristic-card {
   display: flex;
   flex-direction: column;
-  position: relative;
-  z-index: 1;
-  margin: .1vh auto;
-  min-height: 90vh;
-  min-width:90vh;
-  padding: 1rem 1rem 1rem;
-  text-align: center;
-  border-radius: var(--radius);
-  background: color-mix(in oklab, #2b050cff 75%, #ffffff 10%);
-  border: 1px solid #ffffff1a;
-  backdrop-filter: blur(10px) saturate(120%);
-  -webkit-backdrop-filter: blur(10px) saturate(120%);
-  box-shadow: 0 0 32px #ffffff44, 0 0 8px #ffffff33;
+
+  height: 90vh;
+  width: min(90vh, 92vw);
+
+  padding: 1rem;
+  border-radius: var(--radius-lg);
+
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  box-shadow: var(--shadow-lg);
 }
 
 /* =========================
-   Typography
+   Header
    ========================= */
 .glow {
-  font-size: 2.2rem;
-  color: #fff;
-  letter-spacing: 2px;
-  margin-bottom: .2em;
-  text-shadow: 0 0 12px #000, 0 0 32px #00000055;
+  margin: 0 0 0.75rem;
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-align: center;
+
+  color: var(--text-main);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
 }
 
 /* =========================
-   Chat UI
+   Chat Window
    ========================= */
 .chat-window {
   flex: 1;
-  overflow-y: auto;
+  min-height: 0;
   padding: 1rem;
+  border-radius: var(--radius-md);
   background: #ffffff;
-  border-radius: 0.75rem;
+  color: #000;
+  overflow-y: auto;
+  contain: paint;
+  transform: translateZ(0);
 }
 
-/* Inputs */
+/* =========================
+   Inputs
+   ========================= */
 .input {
-  background: rgba(255, 255, 255, 0.8);
-  border: 1px solid var(--accent);
-  border-radius: 0.5rem;
-  color: #000;
-  padding: 0.6rem 0.8rem;
+  flex: 1;
+  padding: 0.6rem 0.75rem;
+
   font-size: 1rem;
+  color: #000;
+
+  border-radius: var(--radius-md);
+  border: 1px solid var(--accent-soft);
+  background: rgba(255, 255, 255, 0.95);
 }
 
 .input:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0.5rem rgba(131, 43, 48, 0.35);
+  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 
 /* =========================
-   Button (single source of truth)
+   Button
    ========================= */
 .btn {
-  --_from: var(--btn-from);
-  --_to: var(--btn-to);
-  display: inline-block;
-  background: linear-gradient(90deg, var(--_from), var(--_to));
+  padding: 0.6rem 1.4rem;
+
+  font-size: 1rem;
+  font-weight: 600;
   color: #fff;
-  padding: .8em 2em;
+
+  border-radius: 999px;
   border: none;
-  border-radius: 2em;
-  font-weight: 700;
-  font-size: 1.1rem;
   cursor: pointer;
-  box-shadow: 0 0 8px #2e5cff88;
-  transition:
-    --btn-from .4s ease,
-    --btn-to .4s ease,
-    box-shadow .4s ease,
-    transform .2s ease;
+
+  background: linear-gradient(
+    135deg,
+    #3b82f6,
+    #2563eb
+  );
+
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.4);
 }
 
 .btn:hover {
-  --btn-from: var(--btn-hover-from);
-  --btn-to: var(--btn-hover-to);
-  box-shadow: 0 0 16px #2e5cff99;
-  transform: translateY(-1px);
+  filter: brightness(1.05);
 }
 
 .btn:active {
-  transform: translateY(0);
-  box-shadow: 0 0 6px #2e5cff66 inset;
+  transform: translateY(1px);
 }
 
 .btn:disabled {
@@ -183,113 +160,16 @@ body {
   cursor: not-allowed;
 }
 
-.btn:focus-visible {
-  outline: none;
-  box-shadow: var(--ring), 0 0 16px #2e5cff99;
-}
-
 /* =========================
-   Futuristic Background
-   ========================= */
-.futuristic-bg {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  overflow: hidden;
-
-  --bg-grad: radial-gradient(
-    140vw 120vh at 10% 10%,
-    #070a12 20%,
-    #0b1020 60%,
-    #0a0f1c 100%
-  );
-  --grain: radial-gradient(circle, #ffffff0c 0 1px, transparent 1px);
-
-  background-image:
-    var(--bg-grad),
-    var(--grain), var(--grain), var(--grain),
-    radial-gradient(140vw 120vh at 50% 120%, #000000cc, transparent 60%);
-  background-size:
-    100% 100%,
-    4px 4px,
-    3px 3px,
-    2px 2px,
-    100% 100%;
-  background-blend-mode:
-    normal,
-    lighten,
-    lighten,
-    lighten,
-    multiply;
-}
-
-.futuristic-bg::before,
-.futuristic-bg::after {
-  content: "";
-  position: absolute;
-  inset: -20vmax;
-  filter: blur(60px) saturate(120%);
-  mix-blend-mode: screen;
-  opacity: .75;
-}
-
-.futuristic-bg::before {
-  background: conic-gradient(
-    from var(--angle, 0deg) at 30% 40%,
-    #bbd8ed,
-    #ffffff55,
-    #832b30,
-    #bbd8ed
-  );
-  animation: rotate 32s linear infinite, drift 18s ease-in-out infinite alternate;
-}
-
-.futuristic-bg::after {
-  background:
-    radial-gradient(45% 45% at 70% 60%, #bbd8ed 0%, transparent 60%),
-    radial-gradient(35% 35% at 20% 80%, #832b30 0%, transparent 60%),
-    radial-gradient(60% 60% at 80% 20%, #e1e9f4 0%, transparent 60%);
-  animation: drift 26s ease-in-out infinite alternate;
-}
-
-@keyframes rotate {
-  to { --angle: 360deg; }
-}
-
-@keyframes drift {
-  from {
-    transform: translate3d(-2%, -1%, 0) scale(1.05);
-  }
-  to {
-    transform: translate3d(2%, 1%, 0) scale(1.1);
-  }
-}
-
-/* =========================
-   Accessibility / Motion
-   ========================= */
-:focus-visible {
-  outline: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  * {
-    animation: none !important;
-    transition: none !important;
-  }
-}
-
-/* =========================
-   Small Screens
+   Responsive
    ========================= */
 @media (max-width: 480px) {
   .futuristic-card {
-    margin: 6vh 1rem;
-    padding: 2rem 1.25rem 1.5rem;
+    height: 94vh;
+    width: 94vw;
   }
 
   .glow {
-    font-size: 1.9rem;
+    font-size: 1.7rem;
   }
 }

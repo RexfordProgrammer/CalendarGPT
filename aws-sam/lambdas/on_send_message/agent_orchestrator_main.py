@@ -7,10 +7,9 @@ import botocore
 
 from .db_tools import (build_history_messages, save_assistant_message, save_user_tool_results)
 
-from .pydantic_types.pydantic_input_comps import (FullToolSpec, ToolConfig, 
+from .pydantic_types.pydantic_models import (ConversePayload, ConverseResponse, Message,
+                                             ToolUse,FullToolSpec, ToolConfig,
                                                  ToolSpecsBundle, ToolResultContentBlock)
-from .pydantic_types.pydantic_resp_comps import (ToolUse)
-from .pydantic_types.pydantic_models import (ConversePayload, ConverseResponse, Message)
 from .tools import tool_specs, output_tool_specs, dispatch
 from .emitter import Emitter
 from .system_prompt_builder import build_system_prompt
@@ -27,14 +26,12 @@ MAX_TURNS = int(os.getenv("MAX_TURNS", "4"))
 def call_orchestrator(connection_id: str, apigw, debug = True) -> None:
     """Entry point called from Lambda — orchestrates one round using only transcript memory."""
     emitter = Emitter(apigw, connection_id,debug)
-    emitter.debug_emit("Starting call_orchestrator", {"connection_id": connection_id})
     history: List[Message] = build_history_messages(connection_id)
     ### this begins upon message sent from frontend
     for turn in range(MAX_TURNS):
-        history = prune_history(history)## This may be something we want to do in like the db_helpers
+        history = prune_history(history)
         tool_result_blocks: List[ToolResultContentBlock] = []
-
-        emitter.debug_emit(f"Turn {turn} - History", history)
+        emitter.debug_emit(f"Turn {turn+1} history: ", history)
 
         tool_specs_list:  List[FullToolSpec] = tool_specs()
         system_prompt = build_system_prompt(tool_specs_list, turn, MAX_TURNS) ## turn aware prompt builder
@@ -65,12 +62,9 @@ def call_orchestrator(connection_id: str, apigw, debug = True) -> None:
                 if reply:
                     emitter.emit(reply)
                 break
-        
-        emitter.debug_emit("Tool Calls Detected: ", len(tool_uses))
-        
+
         ####  TOOL USES 
         if tool_uses:
-            emitter.debug_emit("Tool Calls Detected", len(tool_uses))
             with ThreadPoolExecutor(max_workers=10) as executor:
                 futures = [
                     executor.submit(
@@ -84,9 +78,9 @@ def call_orchestrator(connection_id: str, apigw, debug = True) -> None:
                     )
                     for tu in tool_uses
                 ]
-
+                
                 for tu in tool_uses:
-                    emitter.emit(f"Calling tool: {tu.name}")
+                    emitter.emit(f"Calling tool: {tu.name}") #TODO: add friendly name
 
                 tool_result_blocks = []
                 for future in as_completed(futures, timeout=30):
@@ -96,10 +90,10 @@ def call_orchestrator(connection_id: str, apigw, debug = True) -> None:
                     except Exception as e:
                         emitter.emit(f"Tool failed: {e}")
                         raise
-        emitter.debug_emit("All tool results ready", len(tool_result_blocks))
+
         ###################### THIS WILL RETURN TOOL USE BLOCKS
         if tool_result_blocks:
             user_tool_result_entry = Message(role="user", content=tool_result_blocks)
             save_user_tool_results(connection_id, tool_result_blocks)
             history.append(user_tool_result_entry)
-            emitter.debug_emit("Tool Results Ready. Re-calling model.",user_tool_result_entry)
+            # emitter.debug_emit("Tool Results Ready. Re-calling model.",user_tool_result_entry)
