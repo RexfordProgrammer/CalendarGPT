@@ -37,7 +37,6 @@ CREDENTIALS_PATH = BASE_DIR / "credentials.json"
 TOKEN_PATH = BASE_DIR / "token.pickle"
 
 # pickle.dump(creds, body) this is used for what, creating the pickle?
-# 
 
 def get_pickle(username:str):
     """gets the pickle for a user"""

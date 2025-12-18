@@ -31,7 +31,7 @@ def call_orchestrator(connection_id: str, apigw, debug = True) -> None:
     for turn in range(MAX_TURNS):
         history = prune_history(history)
         tool_result_blocks: List[ToolResultContentBlock] = []
-        emitter.debug_emit(f"Turn {turn+1} history: ", history)
+        # emitter.debug_emit(f"Turn {turn+1} history: ", history)
 
         tool_specs_list:  List[FullToolSpec] = tool_specs()
         system_prompt = build_system_prompt(tool_specs_list, turn, MAX_TURNS) ## turn aware prompt builder

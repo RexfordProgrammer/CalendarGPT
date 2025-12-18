@@ -3,13 +3,17 @@ Local WebSocket server that simulates API Gateway + Lambda routes
 """
 
 import asyncio
+import base64
 import json
 import uuid
-from typing import Dict, Optional
-from urllib.parse import urlparse, parse_qs
+from collections import defaultdict
+from typing import Any, Awaitable, Callable, Dict, Optional
+from urllib.parse import parse_qs, urlparse
 
 import websockets
+from websockets.server import WebSocketServerProtocol
 
+from on_file_upload.entry_point import save_user_file
 from on_send_message.agent_orchestrator_main import call_orchestrator
 from on_send_message.db_tools import save_user_message
 
@@ -22,15 +26,16 @@ class LocalApiGateway:
     Synchronous API Gateway–compatible adapter.
     Matches boto3.apigatewaymanagementapi.post_to_connection(...)
     """
+
     def __init__(
         self,
-        connections: Dict[str, websockets.WebSocketServerProtocol],
+        connections: Dict[str, WebSocketServerProtocol],
         loop: asyncio.AbstractEventLoop,
     ):
         self.connections = connections
         self.loop = loop
 
-    def post_to_connection(self, ConnectionId, Data):
+    def post_to_connection(self, ConnectionId: str, Data: Any) -> None:
         """
         Synchronous method by contract.
         Internally schedules async websocket send.
@@ -41,28 +46,38 @@ class LocalApiGateway:
 
         if isinstance(Data, (bytes, bytearray)):
             Data = Data.decode("utf-8", errors="replace")
+        elif not isinstance(Data, str):
+            # be forgiving: allow dict/object
+            Data = json.dumps(Data)
 
-        # Schedule send safely on the running loop
         asyncio.run_coroutine_threadsafe(ws.send(Data), self.loop)
 
 # -----------------------------
 # Lambda Route Handlers
 # -----------------------------
 
-async def on_connect(connection_id: str, token: Optional[str] = None):
-    print(f"[CONNECT] {connection_id}" + (f" token={token}" if token else ""))
-
-async def on_disconnect(connection_id: str):
-    print(f"[DISCONNECT] {connection_id}")
-
-from collections import defaultdict
-import asyncio
-
 locks = defaultdict(asyncio.Lock)
 
-async def on_send_message(connection_id: str, message: str, apigw: LocalApiGateway):
-    async with locks[connection_id]:  # ensures 1 in-flight per connection
-        save_user_message(connection_id, message)
+async def on_connect(connection_id: str, token: Optional[str] = None) -> None:
+    print(f"[CONNECT] {connection_id}" + (f" token={token}" if token else ""))
+
+async def on_disconnect(connection_id: str) -> None:
+    print(f"[DISCONNECT] {connection_id}")
+
+async def route_send_message(connection_id: str, payload: Dict[str, Any], apigw: LocalApiGateway) -> None:
+    """
+    Emulates a WebSocket route Lambda for `send_message`.
+    Expects payload["body"] (or text/message).
+    """
+    body = (
+        payload.get("body")
+        or payload.get("text")
+        or payload.get("message")
+        or ""
+    )
+
+    async with locks[connection_id]:
+        save_user_message(connection_id, body)
 
         loop = asyncio.get_running_loop()
         await loop.run_in_executor(
@@ -73,11 +88,90 @@ async def on_send_message(connection_id: str, message: str, apigw: LocalApiGatew
             True,
         )
 
+async def route_upload_file(connection_id: str, payload: Dict[str, Any], apigw: LocalApiGateway) -> None:
+    """
+    Emulates a WebSocket route Lambda for `upload_file`.
+    Expects:
+      - payload["file_name"]
+      - payload["file_base64"]  (recommended)
+    Optionally:
+      - payload["body"] (caption / message)
+    """
+    file_name = payload.get("file_name") or payload.get("filename") or "upload.bin"
+    file_b64 = payload.get("file_base64") or payload.get("base64") or payload.get("data")
+
+    # Optional user text alongside file
+    body = (
+        payload.get("body")
+        or payload.get("text")
+        or payload.get("message")
+        or ""
+    )
+
+    if not file_b64:
+        apigw.post_to_connection(
+            connection_id,
+            {
+                "type": "error",
+                "error": "upload_file missing file_base64",
+            },
+        )
+        return
+
+    try:
+        file_bytes = base64.b64decode(file_b64)
+    except Exception as e:
+        apigw.post_to_connection(
+            connection_id,
+            {
+                "type": "error",
+                "error": f"Invalid base64 for upload_file: {e}",
+            },
+        )
+        return
+
+    async with locks[connection_id]:
+        # If you want to log a caption, do it here.
+        if body:
+            save_user_message(connection_id, body)
+
+        loop = asyncio.get_running_loop()
+        await loop.run_in_executor(
+            None,  # default thread pool
+            save_user_file,
+            connection_id,
+            apigw,
+            file_bytes,
+            file_name,
+        )
+
+async def route_default(connection_id: str, payload: Dict[str, Any], apigw: LocalApiGateway) -> None:
+    apigw.post_to_connection(
+        connection_id,
+        {
+            "type": "error",
+            "error": "Unknown route",
+            "received_action": payload.get("action") or payload.get("route"),
+        },
+    )
+
+# -----------------------------
+# Route Table (API Gateway Emulation)
+# -----------------------------
+
+RouteHandler = Callable[[str, Dict[str, Any], LocalApiGateway], Awaitable[None]]
+
+ROUTES: Dict[str, RouteHandler] = {
+    "send_message": route_send_message,
+    "upload_file": route_upload_file,
+    "$default": route_default,
+}
+
 # -----------------------------
 # WebSocket Server
 # -----------------------------
 
-connections: Dict[str, websockets.WebSocketServerProtocol] = {}
+connections: Dict[str, WebSocketServerProtocol] = {}
 
 def _get_token_from_path(path: Optional[str]) -> Optional[str]:
     if not path:
@@ -86,7 +180,31 @@ def _get_token_from_path(path: Optional[str]) -> Optional[str]:
     qs = parse_qs(parsed.query)
     return qs.get("token", [None])[0]
 
-async def handler(ws, path: Optional[str] = None):
+def _coerce_payload(raw: Any) -> Dict[str, Any]:
+    """
+    Accepts:
+      - JSON strings
+      - plain text strings
+      - bytes (utf-8)
+    Returns a dict payload.
+    """
+    if isinstance(raw, (bytes, bytearray)):
+        raw = raw.decode("utf-8", errors="replace")
+
+    if isinstance(raw, str):
+        # try JSON first
+        try:
+            obj = json.loads(raw)
+            if isinstance(obj, dict):
+                return obj
+            return {"body": raw}
+        except Exception:
+            return {"body": raw}
+
+    # fallback
+    return {"body": str(raw)}
+
+async def handler(ws, path: Optional[str] = None) -> None:
     actual_path = getattr(ws, "path", None) or path
     token = _get_token_from_path(actual_path)
 
@@ -100,38 +218,17 @@ async def handler(ws, path: Optional[str] = None):
 
     try:
         async for raw in ws:
-            action = "send_message"
-            body = ""
+            payload = _coerce_payload(raw)
+            action = payload.get("action") or payload.get("route") or "send_message"
 
-            if isinstance(raw, (bytes, bytearray)):
-                raw = raw.decode("utf-8", errors="replace")
-
-            try:
-                payload = json.loads(raw)
-                action = payload.get("action") or payload.get("route") or "send_message"
-                body = (
-                    payload.get("body")
-                    or payload.get("text")
-                    or payload.get("message")
-                    or ""
-                )
-            except Exception:
-                body = raw
-
-            if action == "send_message":
-                await on_send_message(connection_id, body, apigw)
-            else:
-                ws.send(
-                    json.dumps(
-                        {"type": "error", "error": f"Unknown action: {action}"}
-                    )
-                )
+            handler_fn = ROUTES.get(action) or ROUTES["$default"]
+            await handler_fn(connection_id, payload, apigw)
 
     finally:
         await on_disconnect(connection_id)
         connections.pop(connection_id, None)
 
-async def main():
+async def main() -> None:
     host = "localhost"
     port = 8765
     print(f"Local WebSocket running on ws://{host}:{port}")

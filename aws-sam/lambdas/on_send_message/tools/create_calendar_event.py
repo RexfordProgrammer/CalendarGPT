@@ -1,5 +1,6 @@
 from typing import Dict, Any
-from datetime import datetime, timezone
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from .gsuite_tools.gsuite_auth import get_calendar_service
 from .gsuite_tools.gsuite_calendar_tools import create_calendar_event
@@ -78,12 +79,12 @@ def handle(
         start_dt = datetime(
             startyear, startmonth, startday,
             starthour, startminute,
-            tzinfo=timezone.utc
+            tzinfo=ZoneInfo("America/New_York")
         )
         end_dt = datetime(
             endyear, endmonth, endday,
             endhour, endminute,
-            tzinfo=timezone.utc
+            tzinfo=ZoneInfo("America/New_York")
         )
 
         service = get_calendar_service("rex")

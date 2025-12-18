@@ -1,7 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { Virtuoso } from "react-virtuoso";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import "@/styles/style.css";
 
+/* =========================
+   Config
+   ========================= */
 const WS_HOST = "localhost";
 const WS_PORT = 8765;
 
@@ -19,21 +25,54 @@ function getDevToken(): string {
   return token;
 }
 
+/* =========================
+   Types
+   ========================= */
+type Message = {
+  id: string;
+  role: "user" | "bot" | "system";
+  content: string;
+  markdown: boolean;
+};
+
+/* =========================
+   Message bubble
+   ========================= */
+const ChatMessage = React.memo(({ msg }: { msg: Message }) => {
+  const isUser = msg.role === "user";
+
+  return (
+    <div className={`flex w-full mb-2 ${isUser ? "justify-end" : "justify-start"}`}>
+      <div
+        className={`max-w-[75%] rounded-xl px-4 py-2 text-sm leading-relaxed
+          ${isUser ? "usr-bg text-white" : "bg-gray-200 text-black"}`}
+      >
+        {msg.markdown ? (
+          <div className="prose prose-sm max-w-none">
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>
+              {msg.content}
+            </ReactMarkdown>
+          </div>
+        ) : (
+          msg.content
+        )}
+      </div>
+    </div>
+  );
+});
+ChatMessage.displayName = "ChatMessage";
+
+/* =========================
+   App
+   ========================= */
 function App() {
-  const [messages, setMessages] = useState<string[]>([]);
+  const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [connected, setConnected] = useState(false);
 
   const socketRef = useRef<WebSocket | null>(null);
-  const chatRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    const el = chatRef.current;
-    if (!el) return;
-
-    // One scroll per render, no animation restarts
-    el.scrollTop = el.scrollHeight;
-  }, [messages]);
+  const virtuosoRef = useRef<any>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   /* =========================
      WebSocket lifecycle
@@ -49,34 +88,42 @@ function App() {
     const socket = new WebSocket(wsUrl);
     socketRef.current = socket;
 
-    socket.onopen = () => {
-      setConnected(true);
-      setMessages((prev) => [...prev, `Connected (${wsUrl})`]);
-    };
+    socket.onopen = () => setConnected(true);
 
     socket.onmessage = (event) => {
       try {
         const parsed = JSON.parse(event.data);
-        setMessages((prev) => [
-          ...prev,
-          parsed?.reply ? `Bot: ${parsed.reply}` : `Server: ${event.data}`,
-        ]);
+        if (parsed?.reply) {
+          appendMessage({
+            role: "bot",
+            content: parsed.reply,
+            markdown: true,
+          });
+          return;
+        }
       } catch {
-        setMessages((prev) => [...prev, `Server: ${event.data}`]);
+        // fallthrough
       }
+
+      appendMessage({
+        role: "system",
+        content: event.data,
+        markdown: false,
+      });
     };
 
-    socket.onclose = () => {
-      setConnected(false);
-      setMessages((prev) => [...prev, "....Disconnected"]);
-    };
-
-    socket.onerror = (err) => {
-      console.error("WebSocket error:", err);
-    };
+    socket.onclose = () => setConnected(false);
+    socket.onerror = (err) => console.error("WebSocket error:", err);
 
     return () => socket.close();
   }, []);
+
+  /* =========================
+     Helpers
+     ========================= */
+  const appendMessage = (msg: Omit<Message, "id">) => {
+    setMessages((prev) => [...prev, { ...msg, id: crypto.randomUUID() }]);
+  };
 
   const sendMessage = () => {
     if (!socketRef.current || !connected) return;
@@ -88,48 +135,117 @@ function App() {
       JSON.stringify({ action: "send_message", body: text })
     );
 
-    setMessages((prev) => [...prev, `User: ${text}`]);
+    appendMessage({
+      role: "user",
+      content: text,
+      markdown: false,
+    });
+
     setInput("");
   };
 
-  return (
-      <div className="futuristic-bg flex min-h-screen min-w-screen items-center justify-center">
-        <section className="card futuristic-card">
-          <h1 className="glow">Rex's Personal AI Assistant</h1>
-          <div
-            ref={chatRef}
-            className="chat-window border rounded text-left text-black"
-          >
-            {messages.map((msg, i) => (
-              <div key={i} className="mb-1">
-                {msg}
-              </div>
-            ))}
-          </div>
+  const openUploadWindow = () => {
+    fileInputRef.current?.click();
+  };
 
-          <div className="flex mt-2 gap-2">
-            <input
-              className="input flex-1"
-              type="text"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && sendMessage()}
-              placeholder={connected ? "Type your message…" : "Not connected"}
-              disabled={!connected}
-            />
-            <button
-              className="btn"
-              type="button"
-              onClick={sendMessage}
-              disabled={!connected}
-            >
-              Send
-            </button>
-          </div>
-        </section>
-      </div>
+  const uploadFile = async (file: File) => {
+  if (!socketRef.current || !connected) return;
+
+  const base64 = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+
+    reader.onload = () => {
+      const result = reader.result as string;
+      // result = "data:image/png;base64,AAAA..."
+      const [, base64Data] = result.split(",");
+      resolve(base64Data);
+    };
+
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+
+  socketRef.current.send(
+    JSON.stringify({
+      action: "upload_file",
+      file_name: file.name,
+      file_type: file.type,
+      file_base64: base64,
+    })
+  );
+
+  appendMessage({
+    role: "user",
+    content: `Uploaded: ${file.name}`,
+    markdown: false,
+  });
+};
+
+  /* =========================
+     Auto-scroll
+     ========================= */
+  useEffect(() => {
+    virtuosoRef.current?.scrollToIndex({
+      index: messages.length - 1,
+      align: "end",
+      behavior: "smooth",
+    });
+  }, [messages.length]);
+
+  return (
+    <div className="futuristic-bg flex min-h-screen items-center justify-center">
+      <section className="card futuristic-card w-full max-w-3xl h-[85vh] flex flex-col">
+        <h1 className="glow mb-2 text-center">RexGPT</h1>
+
+        {/* Chat */}
+        <div className="flex-1 overflow-hidden border rounded">
+          <Virtuoso
+            ref={virtuosoRef}
+            data={messages}
+            itemContent={(_, msg) => <ChatMessage msg={msg} />}
+          />
+        </div>
+
+        {/* Input */}
+        <div className="flex mt-2 gap-2">
+          <input
+            className="input flex-1"
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && sendMessage()}
+            placeholder={connected ? "Type your message…" : "Not connected"}
+            disabled={!connected}
+          />
+
+          <button className="btn" onClick={sendMessage} disabled={!connected}>
+            Send
+          </button>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            hidden
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+
+              await uploadFile(file);
+              e.target.value = "";
+            }}
+          />
+
+          <button className="btn" onClick={openUploadWindow} disabled={!connected}>
+            Upload
+          </button>
+        </div>
+      </section>
+    </div>
   );
 }
 
+/* =========================
+   Mount
+   ========================= */
 createRoot(document.getElementById("app")!).render(<App />);
 export default App;

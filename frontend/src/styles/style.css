@@ -5,14 +5,14 @@
    ========================= */
 :root {
   --bg: #0b1020;
-  --card-bg: rgba(20, 24, 48, 0.95);
-  --card-border: rgba(255, 255, 255, 0.08);
+  --card-bg: rgba(36, 36, 36, 0.95);
+  --card-border: rgba(0, 0, 0, 0.08);
 
-  --accent: #4ea3ff;
-  --accent-soft: rgba(78, 163, 255, 0.25);
+  --accent: #a94eff;
+  --accent-soft: rgba(178, 78, 255, 0.25);
 
   --text-main: #ffffff;
-  --text-muted: #a9b2d6;
+  --text-muted: #a9d6b9;
 
   --radius-lg: 1.25rem;
   --radius-md: 0.75rem;
@@ -38,8 +38,8 @@ body {
 body {
   background: radial-gradient(
     1200px 800px at 20% 10%,
-    #11183a 0%,
-    #070a12 60%
+    #490f93 0%,
+    #141821 60%
   );
   color: var(--text-main);
   font-family: system-ui, -apple-system, Segoe UI, Roboto, Inter, Arial, sans-serif;
@@ -73,6 +73,11 @@ body {
   border: 1px solid var(--card-border);
   box-shadow: var(--shadow-lg);
 }
+
+.usr-bg {
+    background-color: #ac25eb;
+}
+
 
 /* =========================
    Header
@@ -140,11 +145,11 @@ body {
 
   background: linear-gradient(
     135deg,
-    #3b82f6,
-    #2563eb
+    #7b1cf7,
+    #ac25eb
   );
 
-  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.4);
+  box-shadow: 0 6px 16px rgba(146, 37, 235, 0.4);
 }
 
 .btn:hover {
