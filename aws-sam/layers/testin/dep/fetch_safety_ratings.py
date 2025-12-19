@@ -22,7 +22,7 @@ SPEC = FullToolSpec(
                      "for a specific {year, make, model}. Retries ±1 year if the "
                      "exact year has no published data."),
         inputSchema=ToolInputSchema(
-            json={
+            datajson={
                 "type": "object",
                 "properties": {
                     "year":  {"type": "integer", "description": "Model year (e.g., 2020)"},

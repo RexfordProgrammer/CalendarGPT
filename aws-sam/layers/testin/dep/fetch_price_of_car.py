@@ -83,7 +83,7 @@ SPEC = FullToolSpec(
             "range extracted from search snippets."
         ),
         inputSchema=ToolInputSchema(
-            json={
+           datajson={
                 "type": "object",
                 "properties": {
                     "year": {"type": "integer", "description": "Model year"},

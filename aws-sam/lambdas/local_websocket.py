@@ -11,7 +11,6 @@ from typing import Any, Awaitable, Callable, Dict, Optional
 from urllib.parse import parse_qs, urlparse
 
 import websockets
-from websockets.server import WebSocketServerProtocol
 
 from on_file_upload.entry_point import save_user_file
 from on_send_message.agent_orchestrator_main import call_orchestrator
@@ -26,13 +25,13 @@ class LocalApiGateway:
     Synchronous API Gateway–compatible adapter.
     Matches boto3.apigatewaymanagementapi.post_to_connection(...)
     """
-
     def __init__(
         self,
-        connections: Dict[str, WebSocketServerProtocol],
+        connection_store: Dict[str, Any],
         loop: asyncio.AbstractEventLoop,
     ):
-        self.connections = connections
+
+        self.connections = connection_store
         self.loop = loop
 
     def post_to_connection(self, ConnectionId: str, Data: Any) -> None:
@@ -59,9 +58,11 @@ class LocalApiGateway:
 locks = defaultdict(asyncio.Lock)
 
 async def on_connect(connection_id: str, token: Optional[str] = None) -> None:
+    """On connect simulator"""
     print(f"[CONNECT] {connection_id}" + (f" token={token}" if token else ""))
 
 async def on_disconnect(connection_id: str) -> None:
+    """On disconnect simulator"""
     print(f"[DISCONNECT] {connection_id}")
 
 async def route_send_message(connection_id: str, payload: Dict[str, Any], apigw: LocalApiGateway) -> None:
@@ -88,7 +89,8 @@ async def route_send_message(connection_id: str, payload: Dict[str, Any], apigw:
             True,
         )
 
-async def route_upload_file(connection_id: str, payload: Dict[str, Any], apigw: LocalApiGateway) -> None:
+async def route_upload_file(connection_id: str, payload: Dict[str, Any],
+                            apigw: LocalApiGateway) -> None:
     """
     Emulates a WebSocket route Lambda for `upload_file`.
     Expects:
@@ -120,7 +122,7 @@ async def route_upload_file(connection_id: str, payload: Dict[str, Any], apigw: 
 
     try:
         file_bytes = base64.b64decode(file_b64)
-    except Exception as e:
+    except Exception as e: #pylint: disable=broad-exception-caught
         apigw.post_to_connection(
             connection_id,
             {
@@ -129,7 +131,6 @@ async def route_upload_file(connection_id: str, payload: Dict[str, Any], apigw: 
             },
         )
         return
-
     async with locks[connection_id]:
         # If you want to log a caption, do it here.
         if body:
@@ -145,7 +146,9 @@ async def route_upload_file(connection_id: str, payload: Dict[str, Any], apigw: 
             file_name,
         )
 
-async def route_default(connection_id: str, payload: Dict[str, Any], apigw: LocalApiGateway) -> None:
+async def route_default(connection_id: str, payload: Dict[str, Any], 
+                        apigw: LocalApiGateway) -> None:
+    """Default route"""
     apigw.post_to_connection(
         connection_id,
         {
@@ -171,7 +174,7 @@ ROUTES: Dict[str, RouteHandler] = {
 # WebSocket Server
 # -----------------------------
 
-connections: Dict[str, WebSocketServerProtocol] = {}
+connections: Dict[str, any] = {}
 
 def _get_token_from_path(path: Optional[str]) -> Optional[str]:
     if not path:
@@ -198,13 +201,14 @@ def _coerce_payload(raw: Any) -> Dict[str, Any]:
             if isinstance(obj, dict):
                 return obj
             return {"body": raw}
-        except Exception:
+        except Exception: #pylint: disable=broad-exception-caught
             return {"body": raw}
 
     # fallback
     return {"body": str(raw)}
 
 async def handler(ws, path: Optional[str] = None) -> None:
+    """handler of local connection"""
     actual_path = getattr(ws, "path", None) or path
     token = _get_token_from_path(actual_path)
 
@@ -229,6 +233,7 @@ async def handler(ws, path: Optional[str] = None) -> None:
         connections.pop(connection_id, None)
 
 async def main() -> None:
+    """driver method"""
     host = "localhost"
     port = 8765
     print(f"Local WebSocket running on ws://{host}:{port}")

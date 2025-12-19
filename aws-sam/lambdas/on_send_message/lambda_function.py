@@ -3,8 +3,8 @@ import os
 import json
 import boto3
 
-from db_tools import save_user_message
-from agent_orchestrator_main import call_orchestrator
+from on_send_message.db_tools import save_user_message
+from on_send_message.agent_orchestrator_main import call_orchestrator
 
 
 def lambda_handler(event, context): #pylint: disable=unused-argument

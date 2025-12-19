@@ -4,7 +4,7 @@ from pathlib import Path
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 from google.auth.transport.requests import Request
-from .s3_db_tools import has_pickle, get_pickle, set_pickle
+from on_send_message.tools.gsuite_tools.s3_db_tools import has_pickle, get_pickle, set_pickle
 # from datetime import datetime, timedelta
 
 SCOPES = ["https://www.googleapis.com/auth/calendar"]

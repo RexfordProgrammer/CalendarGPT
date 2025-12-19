@@ -1,4 +1,0 @@
-PyJWT
-pydantic
-requests
-dotenv

@@ -18,7 +18,7 @@ SPEC = FullToolSpec(
         name="fetch_models_of_make_year",
         description="Used to get models of a particular make from a particular year",
         inputSchema=ToolInputSchema(
-            json={
+            datajson={
                 "type": "object",
                 "properties": {
                     "year": {"type": "integer"},

@@ -2,21 +2,29 @@ from typing import Dict, Any
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from .gsuite_tools.gsuite_auth import get_calendar_service
-from .gsuite_tools.gsuite_calendar_tools import create_calendar_event
-
 from on_send_message.pydantic_types.pydantic_models import (
-    ToolResultContentBlock, TextContentBlock, 
-    ToolResult, JsonContent, FullToolSpec, ToolSpec, ToolInputSchema
+    ToolResultContentBlock,
+    TextContentBlock,
+    ToolResult,
+    FullToolSpec,
+    ToolSpec,
+    ToolInputSchema,
 )
 
+from on_send_message.tools.gsuite_tools.gsuite_auth import get_calendar_service
+from on_send_message.tools.gsuite_tools.gsuite_calendar_tools import create_calendar_event
+
+
+# ==========================================================
+# Tool SPEC (MUST remain a Pydantic model)
+# ==========================================================
 
 SPEC = FullToolSpec(
     toolSpec=ToolSpec(
         name="put_calendar_event",
         description="Create a Google Calendar event",
         inputSchema=ToolInputSchema(
-            json={
+            datajson={
                 "type": "object",
                 "properties": {
                     "username": {"type": "string"},
@@ -46,28 +54,30 @@ SPEC = FullToolSpec(
             }
         ),
     )
-).model_dump(by_alias=True)
+)
 
+
+# ==========================================================
+# Tool handler
+# ==========================================================
 
 def handle(
     connection_id: str,
     tool_input: Dict[str, Any],
-    tool_use_id: str
+    tool_use_id: str,
 ) -> ToolResultContentBlock:
     """
     Create a Google Calendar event and ALWAYS return ToolResultContentBlock
     """
-
     try:
-        # Required fields
-        title = (tool_input["title"])
-        summary = (tool_input["summary"])
+        title = tool_input["title"]
+        summary = tool_input["summary"]
+
         startyear = int(tool_input["startyear"])
         startmonth = int(tool_input["startmonth"])
         startday = int(tool_input["startday"])
         starthour = int(tool_input["starthour"])
 
-        # Optional fields
         startminute = int(tool_input.get("startminute", 0))
         endyear = int(tool_input.get("endyear", startyear))
         endmonth = int(tool_input.get("endmonth", startmonth))
@@ -75,16 +85,15 @@ def handle(
         endhour = int(tool_input.get("endhour", starthour))
         endminute = int(tool_input.get("endminute", startminute))
 
-        # Build datetimes (UTC)
         start_dt = datetime(
             startyear, startmonth, startday,
             starthour, startminute,
-            tzinfo=ZoneInfo("America/New_York")
+            tzinfo=ZoneInfo("America/New_York"),
         )
         end_dt = datetime(
             endyear, endmonth, endday,
             endhour, endminute,
-            tzinfo=ZoneInfo("America/New_York")
+            tzinfo=ZoneInfo("America/New_York"),
         )
 
         service = get_calendar_service("rex")
@@ -98,28 +107,28 @@ def handle(
             enddate=end_dt.isoformat(timespec="seconds"),
         )
 
-        jc = JsonContent(
-            json={
-                "status": "created",
-                "eventId": title,
-                "title": title,
-                "start": start_dt.isoformat(),
-                "end": end_dt.isoformat(),
-            }
+        result_text = (
+            f"Calendar event created:\n"
+            f"Title: {title}\n"
+            f"Start: {start_dt.isoformat()}\n"
+            f"End: {end_dt.isoformat()}"
         )
 
         return ToolResultContentBlock(
             toolResult=ToolResult(
                 toolUseId=tool_use_id,
-                content=[jc]
+                content=[TextContentBlock(text=result_text)],
             )
         )
 
     except Exception as e:
-        tb = TextContentBlock(text=f"Calendar event creation failed: {e}")
         return ToolResultContentBlock(
             toolResult=ToolResult(
                 toolUseId=tool_use_id,
-                content=[tb]
+                content=[
+                    TextContentBlock(
+                        text=f"Calendar event creation failed: {e}"
+                    )
+                ],
             )
         )

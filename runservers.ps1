@@ -1,10 +1,27 @@
-Set-Location -Path $PSScriptRoot
-Set-Location -Path (Join-Path $PSScriptRoot "frontend")
+# Root of repo
+$Root = $PSScriptRoot
 
-Start-Process powershell -ArgumentList '-Command', 'npm run dev'
-
+#############################
+# Frontend (Vite)
+#############################
 Start-Process powershell -ArgumentList @(
-    '-NoExit',
-    '-Command',
-    "Set-Location `"$PSScriptRoot`"; python aws-sam/lambdas/local_websocket.py"
+    "-NoExit",
+    "-Command",
+    @"
+    Set-Location (Join-Path '$Root' 'frontend')
+    `$env:VITE_WS_URL = 'ws://localhost:8765'
+    npm run dev
+"@
+)
+
+#############################
+# Local WebSocket backend
+#############################
+Start-Process powershell -ArgumentList @(
+    "-NoExit",
+    "-Command",
+    @"
+    Set-Location '$Root'
+    python aws-sam/lambdas/local_websocket.py
+"@
 )

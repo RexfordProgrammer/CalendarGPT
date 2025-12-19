@@ -25,7 +25,7 @@ SPEC = FullToolSpec(
             "database. This tool does not require inputs."
         ),
         inputSchema=ToolInputSchema(
-            json={
+            datajson={
                 "type": "object",
                 "properties": {},
                 "additionalProperties": False,

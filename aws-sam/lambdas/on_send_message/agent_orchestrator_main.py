@@ -5,15 +5,15 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import boto3
 import botocore
 
-from .db_tools import (build_history_messages, save_assistant_message, save_user_tool_results)
+from on_send_message.db_tools import (build_history_messages, save_assistant_message, save_user_tool_results)
 
-from .pydantic_types.pydantic_models import (ConversePayload, ConverseResponse, Message,
+from on_send_message.pydantic_types.pydantic_models import (ConversePayload, ConverseResponse, Message,
                                              ToolUse,FullToolSpec, ToolConfig,
                                                  ToolSpecsBundle, ToolResultContentBlock)
-from .tools import tool_specs, output_tool_specs, dispatch
-from .emitter import Emitter
-from .system_prompt_builder import build_system_prompt
-from .prune_history import prune_history
+from on_send_message.tools import tool_specs, output_tool_specs, dispatch
+from on_send_message.emitter import Emitter
+from on_send_message.system_prompt_builder import build_system_prompt
+from on_send_message.prune_history import prune_history
 
 bedrock = boto3.client(
     "bedrock-runtime",
@@ -34,6 +34,7 @@ def call_orchestrator(connection_id: str, apigw, debug = True) -> None:
         # emitter.debug_emit(f"Turn {turn+1} history: ", history)
 
         tool_specs_list:  List[FullToolSpec] = tool_specs()
+        print(tool_specs_list)
         system_prompt = build_system_prompt(tool_specs_list, turn, MAX_TURNS) ## turn aware prompt builder
 
         tool_info_blocks: ToolSpecsBundle = output_tool_specs()
@@ -81,6 +82,7 @@ def call_orchestrator(connection_id: str, apigw, debug = True) -> None:
                 
                 for tu in tool_uses:
                     emitter.emit(f"Calling tool: {tu.name}") #TODO: add friendly name
+                    emitter.debug_emit(f"Tool Call ", tu)
 
                 tool_result_blocks = []
                 for future in as_completed(futures, timeout=30):

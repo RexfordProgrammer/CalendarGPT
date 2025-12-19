@@ -22,7 +22,7 @@ SPEC = FullToolSpec(
         name="fetch_gas_mileage",
         description="Get gas mileage and CO₂ data for a vehicle (model optional).",
         inputSchema=ToolInputSchema(
-            json={
+            datajson={
                 "type": "object",
                 "properties": {
                     "year": {

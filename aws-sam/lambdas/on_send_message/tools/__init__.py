@@ -14,18 +14,22 @@ from on_send_message.pydantic_types.pydantic_models import (
 
 from . import (
     create_calendar_event,
-    get_calendar_events
+    get_calendar_events,
+    get_user_info,
+    save_user_info
 )
 
 ALL_TOOLS = [
     create_calendar_event,
-    get_calendar_events
+    get_calendar_events,
+    get_user_info,
+    save_user_info
 ]
 
 # from small_model_api_summarizer import create_summary_result_block
 
 ### Name dedupe
-_tool_names: List[str] = [t.SPEC["toolSpec"]["name"] for t in ALL_TOOLS]
+_tool_names: List[str] = [t.SPEC.toolSpec.name for t in ALL_TOOLS]
 if len(_tool_names) != len(set(_tool_names)):
     raise RuntimeError(f"Duplicate tool names detected: {_tool_names}")
 
@@ -44,7 +48,7 @@ def dispatch(name: str, connection_id: str,
     """
     executed_tool = None
     for t in ALL_TOOLS:
-        if name == t.SPEC["toolSpec"]["name"]:
+        if name == t.SPEC.toolSpec.name:
             executed_tool = t
             break
 
@@ -78,5 +82,5 @@ def output_tool_specs() -> ToolSpecsBundle:
 
     return ToolSpecsBundle(
         tool_config=ToolConfig(tools=tool_config_items),
-        specs=[spec.model_dump(by_alias=True) for spec in validated_specs],
+        specs=[spec for spec in validated_specs],
     )

@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import Any, List
 import boto3
 from pydantic import ValidationError
-from .pydantic_types.pydantic_models import ( ConverseResponse, Message, 
+from on_send_message.pydantic_types.pydantic_models import ( ConverseResponse, Message, 
                                              ToolResultContentBlock, TextContentBlock)
 dynamodb = boto3.resource("dynamodb")
 messages_table = dynamodb.Table("messages")
@@ -67,7 +67,7 @@ def save_user_continue(connection_id: str):
     """Save the user's implicit (continue) message."""
     save_user_message(connection_id, "(continue)")
 
-
+# TODO: add tool history to a new table by user not session ID
 def get_session_messages(connection_id: str) -> List[Message]:
     """
     Retrieves the conversation history from DynamoDB
@@ -82,7 +82,6 @@ def get_session_messages(connection_id: str) -> List[Message]:
 
         validated_messages = [Message.model_validate(msg) for msg in raw_messages]
         return validated_messages
-
     except ValidationError as e:
         print(f"Data validation error for {connection_id}: {e}")
         return []
@@ -95,6 +94,7 @@ def build_history_messages(connection_id: str) -> List[Message]:
     Builds the Pydantic Message history list for the model call.
     (This function was already correct as it just calls get_session_messages)
     """
+    ## TODO: Somehow just realizing I think this method is stupid
     try:
         messages = get_session_messages(connection_id) or []
         return messages

@@ -1,110 +1,174 @@
-from typing import Dict, Any
+from typing import Dict, Any, List
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from .gsuite_tools.gsuite_auth import get_calendar_service
-from .gsuite_tools.gsuite_calendar_tools import get_calendar_events
-
 from on_send_message.pydantic_types.pydantic_models import (
-    ToolResultContentBlock,  ToolResult, JsonContent, 
-    FullToolSpec, ToolSpec, ToolInputSchema
+    ToolResultContentBlock,
+    ToolResult,
+    FullToolSpec,
+    ToolSpec,
+    ToolInputSchema,
+    JsonContent,
 )
+
+from on_send_message.tools.gsuite_tools.gsuite_auth import get_calendar_service
+from on_send_message.tools.gsuite_tools.gsuite_calendar_tools import get_calendar_events
+
+
+# ==========================================================
+# Tool SPEC (AUTHORITATIVE RANGE TOOL)
+# ==========================================================
 
 SPEC = FullToolSpec(
     toolSpec=ToolSpec(
         name="get_calendar_events",
-        description="Get Google Calendar events in range",
+        description=(
+            "Retrieve ALL Google Calendar events within a REQUIRED time range. "
+            "This tool MUST be used before answering any questions involving "
+            "dates, availability, conflicts, or scheduling. "
+            "The returned events represent the COMPLETE and AUTHORITATIVE "
+            "calendar data for the specified range."
+        ),
         inputSchema=ToolInputSchema(
-            json={
+            datajson={
                 "type": "object",
                 "properties": {
-                    "startyear": {"type": "integer"},
-                    "startmonth": {"type": "integer"},
-                    "startday": {"type": "integer"},
-                    "starthour": {"type": "integer"},
-                    "startminute": {"type": "integer"},
-                    "endyear": {"type": "integer"},
-                    "endmonth": {"type": "integer"},
-                    "endday": {"type": "integer"},
-                    "endhour": {"type": "integer"},
-                    "endminute": {"type": "integer"},
+                    "range": {
+                        "type": "object",
+                        "description": (
+                            "Inclusive start and exclusive end time range. "
+                            "ALL calendar reasoning must be based on this range."
+                        ),
+                        "properties": {
+                            "start": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": (
+                                    "Start of range (inclusive), ISO 8601 with timezone. "
+                                    "Example: 2025-12-18T00:00:00-05:00"
+                                ),
+                            },
+                            "end": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": (
+                                    "End of range (exclusive), ISO 8601 with timezone. "
+                                    "Must be strictly AFTER start."
+                                ),
+                            },
+                        },
+                        "required": ["start", "end"],
+                        "additionalProperties": False,
+                    }
                 },
-                "required": [
-                    "startyear",
-                    "startmonth",
-                    "startday",
-                    "starthour",
-                ],
+                "required": ["range"],
                 "additionalProperties": False,
             }
         ),
     )
-).model_dump(by_alias=True)
+)
 
+# ==========================================================
+# Normalization helpers
+# ==========================================================
+
+def normalize_calendar_events(raw_events: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """
+    Normalize Google Calendar API events into a stable, LLM-friendly format.
+    Deduplicates recurring instances safely.
+    """
+    normalized: List[Dict[str, Any]] = []
+    seen_keys = set()
+
+    for event in raw_events:
+        start = event["start"].get("dateTime") or event["start"].get("date")
+        end = event["end"].get("dateTime") or event["end"].get("date")
+
+        # Unique key: recurring series + start time
+        unique_key = (
+            event.get("recurringEventId") or event.get("id"),
+            start,
+        )
+
+        if unique_key in seen_keys:
+            continue
+
+        seen_keys.add(unique_key)
+
+        normalized.append(
+            {
+                "id": event.get("id"),
+                "seriesId": event.get("recurringEventId"),
+                "title": event.get("summary"),
+                "start": start,
+                "end": end,
+                "allDay": "date" in event["start"],
+                "calendar": event.get("calendarName"),
+                "isRecurring": "recurringEventId" in event,
+            }
+        )
+
+    return normalized
+
+
+# ==========================================================
+# Tool handler
+# ==========================================================
 
 def handle(
     connection_id: str,
     tool_input: Dict[str, Any],
-    tool_use_id: str
+    tool_use_id: str,
 ) -> ToolResultContentBlock:
     """
-    Create a Google Calendar event and ALWAYS return ToolResultContentBlock
+    Retrieve Google Calendar events for a single authoritative time range.
     """
 
-    # try:
-    startyear = int(tool_input["startyear"])
-    startmonth = int(tool_input["startmonth"])
-    startday = int(tool_input["startday"])
-    starthour = int(tool_input["starthour"])
+    # ---- Parse and validate range ----
+    try:
+        start_dt = datetime.fromisoformat(tool_input["range"]["start"])
+        end_dt = datetime.fromisoformat(tool_input["range"]["end"])
+    except Exception as exc:
+        raise ValueError(f"Invalid ISO datetime range: {exc}") from exc
 
-    # Optional fields
-    startminute = int(tool_input.get("startminute", 0))
-    endyear = int(tool_input.get("endyear", startyear))
-    endmonth = int(tool_input.get("endmonth", startmonth))
-    endday = int(tool_input.get("endday", startday+1))
-    endhour = int(tool_input.get("endhour", starthour))
-    endminute = int(tool_input.get("endminute", startminute))
+    if end_dt <= start_dt:
+        raise ValueError("Calendar range end must be AFTER start")
 
-    # Build datetimes (UTC)
-    start_dt = datetime(
-        startyear, startmonth, startday,
-        starthour, startminute,
-        tzinfo=ZoneInfo("America/New_York")
-    )
-    end_dt = datetime(
-        endyear, endmonth, endday,
-        endhour, endminute,
-        tzinfo=ZoneInfo("America/New_York")
-    )
+    # Ensure timezone awareness (defensive)
+    if start_dt.tzinfo is None:
+        start_dt = start_dt.replace(tzinfo=ZoneInfo("America/New_York"))
+    if end_dt.tzinfo is None:
+        end_dt = end_dt.replace(tzinfo=ZoneInfo("America/New_York"))
 
+    # ---- Fetch events ----
     service = get_calendar_service("rex")
 
-    result = get_calendar_events(
-        service,
+    raw_events = get_calendar_events(
+        service=service,
         start_dt=start_dt,
         end_dt=end_dt,
     )
-    print ("API result", result)
 
-    jc = JsonContent(
-        json={
-            "result": result
-        }
-    )
+    events = normalize_calendar_events(raw_events)
 
+    # ---- Return authoritative result ----
     return ToolResultContentBlock(
         toolResult=ToolResult(
             toolUseId=tool_use_id,
-            content=[jc]
+            content=[
+                JsonContent(
+                    datajson={
+                        "source": "google_calendar",
+                        "type": "calendar_events",
+                        "timeZone": str(start_dt.tzinfo),
+                        "range": {
+                            "start": start_dt.isoformat(),
+                            "end": end_dt.isoformat(),
+                        },
+                        "eventCount": len(events),
+                        "events": events,
+                    }
+                )
+            ],
         )
     )
-
-    # except Exception as e:
-    #     print (e)
-    #     tb = TextContentBlock(text=f"Calendar event creation failed: {e}")
-    #     return ToolResultContentBlock(
-    #         toolResult=ToolResult(
-    #             toolUseId=tool_use_id,
-    #             content=[tb]
-    #         )
-    #     )

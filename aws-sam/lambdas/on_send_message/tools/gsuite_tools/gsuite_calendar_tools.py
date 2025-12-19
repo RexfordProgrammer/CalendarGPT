@@ -51,4 +51,4 @@ def get_calendar_events(service, start_dt: datetime, end_dt: datetime) -> List[D
             event["calendarName"] = cal.get("summary")
             all_events.append(event)
 
-    return "EVENTS ON CALENDAR AFTER THIS LINE:\n"+all_events+"\nEND EVENTS ON CALENDAR"
+    return all_events

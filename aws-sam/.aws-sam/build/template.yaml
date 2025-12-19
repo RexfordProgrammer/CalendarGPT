@@ -1,73 +1,142 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: "Car Suggestion Tool \u2014 SAM stack using existing IAM roles for Lambda\
-  \ functions (v2), now with SharedHelpers layer for reusable code.\n"
+Description: "Callstorm SAM stack \u2014 WebSocket API (ApiGatewayV2), explicit routing,\
+  \ per-Lambda IAM roles, DynamoDB tables.\n"
 Globals:
   Function:
     Runtime: python3.12
     Timeout: 30
     MemorySize: 256
 Resources:
-  SharedHelpersLayer:
-    Type: AWS::Serverless::LayerVersion
+  WebSocketApi:
+    Type: AWS::ApiGatewayV2::Api
     Properties:
-      LayerName: shared_helpers_v2
-      ContentUri: ..\..\layers\shared_helpers
-      CompatibleRuntimes:
-      - python3.12
-      RetentionPolicy: Delete
-  OnConnectFunction:
-    Type: AWS::Serverless::Function
+      Name: CallstormWebSocketApi
+      ProtocolType: WEBSOCKET
+      RouteSelectionExpression: $request.body.action
+  WebSocketStage:
+    Type: AWS::ApiGatewayV2::Stage
     Properties:
-      FunctionName: on_connect_v2
-      CodeUri: OnConnectFunction
-      Handler: lambda_function.lambda_handler
-      Role: arn:aws:iam::661364632619:role/service-role/on_connect-role-sjmk1w3a
-      Layers:
-      - Ref: SharedHelpersLayer
-    Metadata:
-      SamResourceId: OnConnectFunction
-  OnDisconnectFunction:
-    Type: AWS::Serverless::Function
+      ApiId:
+        Ref: WebSocketApi
+      StageName: prod
+      AutoDeploy: true
+  MessagesTable:
+    Type: AWS::DynamoDB::Table
     Properties:
-      FunctionName: on_disconnect_v2
-      CodeUri: OnDisconnectFunction
-      Handler: lambda_function.lambda_handler
-      Role: arn:aws:iam::661364632619:role/service-role/on_disconnect-role-44jq4i16
-      Layers:
-      - Ref: SharedHelpersLayer
-    Metadata:
-      SamResourceId: OnDisconnectFunction
-  OnDefaultFunction:
-    Type: AWS::Serverless::Function
+      TableName: messages
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+      - AttributeName: connectionId
+        AttributeType: S
+      KeySchema:
+      - AttributeName: connectionId
+        KeyType: HASH
+  UserInfoTable:
+    Type: AWS::DynamoDB::Table
     Properties:
-      FunctionName: on_default_v2
-      CodeUri: OnDefaultFunction
-      Handler: lambda_function.lambda_handler
-      Role: arn:aws:iam::661364632619:role/service-role/on_default-role-ygulmk1z
-      Layers:
-      - Ref: SharedHelpersLayer
-    Metadata:
-      SamResourceId: OnDefaultFunction
-  OnLoginFunction:
-    Type: AWS::Serverless::Function
+      TableName: userinfo
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+      - AttributeName: username
+        AttributeType: S
+      KeySchema:
+      - AttributeName: username
+        KeyType: HASH
+  BaseLambdaExecutionPolicy:
+    Type: AWS::IAM::ManagedPolicy
     Properties:
-      FunctionName: on_login_v2
-      CodeUri: OnLoginFunction
-      Handler: lambda_function.lambda_handler
-      Role: arn:aws:iam::661364632619:role/service-role/on_login-role-02a4udum
-      Layers:
-      - Ref: SharedHelpersLayer
-    Metadata:
-      SamResourceId: OnLoginFunction
+      ManagedPolicyName: callstorm-lambda-base
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+        - Effect: Allow
+          Action:
+          - logs:CreateLogGroup
+          - logs:CreateLogStream
+          - logs:PutLogEvents
+          Resource: '*'
+        - Effect: Allow
+          Action:
+          - execute-api:ManageConnections
+          Resource:
+            Fn::Sub: arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:*
+  OnSendMessageRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: callstorm-on-send-message-role
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+        - Effect: Allow
+          Principal:
+            Service: lambda.amazonaws.com
+          Action: sts:AssumeRole
+      ManagedPolicyArns:
+      - Ref: BaseLambdaExecutionPolicy
+      Policies:
+      - PolicyName: dynamodb-access
+        PolicyDocument:
+          Version: '2012-10-17'
+          Statement:
+          - Effect: Allow
+            Action:
+            - dynamodb:GetItem
+            - dynamodb:PutItem
+            - dynamodb:UpdateItem
+            - dynamodb:Query
+            Resource:
+            - Fn::GetAtt:
+              - MessagesTable
+              - Arn
+            - Fn::GetAtt:
+              - UserInfoTable
+              - Arn
   OnSendMessageFunction:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: on_send_message_v2
       CodeUri: OnSendMessageFunction
       Handler: lambda_function.lambda_handler
-      Role: arn:aws:iam::661364632619:role/service-role/on_send_message-role-zyef6jcd
-      Layers:
-      - Ref: SharedHelpersLayer
+      Role:
+        Fn::GetAtt:
+        - OnSendMessageRole
+        - Arn
     Metadata:
       SamResourceId: OnSendMessageFunction
+  OnSendMessagePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName:
+        Ref: OnSendMessageFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn:
+        Fn::Sub: arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${WebSocketApi}/*/*
+  OnSendMessageIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    DependsOn: OnSendMessagePermission
+    Properties:
+      ApiId:
+        Ref: WebSocketApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri:
+        Fn::Sub:
+        - arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${LambdaArn}/invocations
+        - LambdaArn:
+            Fn::GetAtt:
+            - OnSendMessageFunction
+            - Arn
+  SendMessageRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId:
+        Ref: WebSocketApi
+      RouteKey: send_message
+      Target:
+        Fn::Sub: integrations/${OnSendMessageIntegration}
+Outputs:
+  WebSocketUrl:
+    Description: WebSocket endpoint
+    Value:
+      Fn::Sub: wss://${WebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/prod

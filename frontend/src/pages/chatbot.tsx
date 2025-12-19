@@ -8,11 +8,13 @@ import "@/styles/style.css";
 /* =========================
    Config
    ========================= */
-const WS_HOST = "localhost";
-const WS_PORT = 8765;
+// const WS_HOST = "localhost";
+// const WS_PORT = 8765;
+const WS_URL = import.meta.env.VITE_WS_URL;
 
 const DEV_TOKEN_STORAGE_KEY = "dev_ws_token";
 const DEV_TOKEN_OVERRIDE: string | null = null;
+
 
 function getDevToken(): string {
   if (DEV_TOKEN_OVERRIDE) return DEV_TOKEN_OVERRIDE;
@@ -78,10 +80,10 @@ function App() {
      WebSocket lifecycle
      ========================= */
   useEffect(() => {
-    const protocol = window.location.protocol === "https:" ? "wss" : "ws";
     const token = getDevToken();
+    console.log(WS_URL);
 
-    const wsUrl = `${protocol}://${WS_HOST}:${WS_PORT}/?token=${encodeURIComponent(
+    const wsUrl = `${WS_URL}/?token=${encodeURIComponent(
       token
     )}`;
 
@@ -195,9 +197,8 @@ function App() {
   return (
     <div className="futuristic-bg flex min-h-screen items-center justify-center">
       <section className="card futuristic-card w-full max-w-3xl h-[85vh] flex flex-col">
-        <h1 className="glow mb-2 text-center">RexGPT</h1>
+        <h1 className="glow mb-2 text-center">MosaicBot</h1>
 
-        {/* Chat */}
         <div className="flex-1 overflow-hidden border rounded">
           <Virtuoso
             ref={virtuosoRef}
@@ -206,7 +207,6 @@ function App() {
           />
         </div>
 
-        {/* Input */}
         <div className="flex mt-2 gap-2">
           <input
             className="input flex-1"

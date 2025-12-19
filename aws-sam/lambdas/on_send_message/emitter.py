@@ -4,6 +4,8 @@ from typing import Any, Literal
 import boto3
 from pydantic import BaseModel
 
+#TODO: please for the love of god refactor this and make it such that not so much junk is needed here. Horrible.
+
 class WebSocketPayload(BaseModel):
     """Model for the data sent over the WebSocket."""
     type: Literal["bedrock_reply"]

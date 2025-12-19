@@ -3,9 +3,12 @@ This is where the highest level of the payloads
 (return and transmit) are defined.
 """
 
+from __future__ import annotations
+
 from typing import Any, Dict, List, Literal, Optional, Union
-import json
-from pydantic import BaseModel, Field
+import json as pyjson
+
+from pydantic import BaseModel, model_serializer, ConfigDict
 
 
 # ==========================================================
@@ -35,12 +38,21 @@ class SystemPrompt(StringifyMixin, BaseModel):
 
 
 # ==========================================================
-# Tool specification models
+# Tool specification models (Bedrock strict)
 # ==========================================================
 
 class ToolInputSchema(BaseModel):
-    """Models the 'inputSchema' part of the tool specification."""
-    json: Dict[str, Any] = Field(..., alias="json")
+    """
+    Internal field: datajson
+    Bedrock wire format: { "json": {...} }
+    """
+    datajson: Dict[str, Any]
+
+    model_config = ConfigDict(extra="forbid")
+
+    @model_serializer(mode="plain")
+    def serialize(self) -> Dict[str, Any]:
+        return {"json": self.datajson}
 
 
 class ToolSpec(BaseModel):
@@ -51,24 +63,28 @@ class ToolSpec(BaseModel):
 
 
 class FullToolSpec(BaseModel):
-    """Models the complete SPEC object required by the tool modules."""
+    """Complete tool specification wrapper."""
     toolSpec: ToolSpec
 
 
 class ToolConfigItem(BaseModel):
-    """The Bedrock API requires each tool spec to be wrapped in a 'toolSpec' key."""
+    """Bedrock requires each tool to be wrapped in toolSpec."""
     toolSpec: ToolSpec
 
 
 class ToolConfig(BaseModel):
-    """List of tool specifications."""
+    """Tool configuration passed to Bedrock."""
     tools: List[ToolConfigItem]
 
 
 class ToolSpecsBundle(BaseModel):
-    """Output structure of the tool_specs() function."""
+    """
+    Bundle used internally for:
+    - toolConfig (Bedrock)
+    - specs (prompting / introspection)
+    """
     tool_config: ToolConfig
-    specs: List[Dict[str, Any]]
+    specs: List[FullToolSpec]
 
 
 # ==========================================================
@@ -76,11 +92,20 @@ class ToolSpecsBundle(BaseModel):
 # ==========================================================
 
 class JsonContent(StringifyMixin, BaseModel):
-    """JSON payload for a tool result."""
-    json: Dict[str, Any]
+    """
+    JSON payload for a tool result.
+
+    Internal: datajson
+    Wire: { "json": {...} }
+    """
+    datajson: Dict[str, Any]
+
+    @model_serializer(mode="plain")
+    def serialize(self) -> Dict[str, Any]:
+        return {"json": self.datajson}
 
     def to_text(self) -> str:
-        return json.dumps(self.json, indent=2, ensure_ascii=False)
+        return pyjson.dumps(self.datajson, indent=2, ensure_ascii=False)
 
 
 class TextContentBlock(StringifyMixin, BaseModel):
@@ -107,7 +132,7 @@ class ToolResult(StringifyMixin, BaseModel):
         rendered: List[str] = []
         for block in self.content:
             if isinstance(block, dict):
-                rendered.append(json.dumps(block, indent=2))
+                rendered.append(pyjson.dumps(block, indent=2, ensure_ascii=False))
             else:
                 rendered.append(str(block))
         return "\n".join(rendered)
@@ -147,7 +172,7 @@ class ToolUse(StringifyMixin, BaseModel):
         return (
             f"[TOOL USE] {self.name}\n"
             f"id={self.toolUseId}\n"
-            f"input={json.dumps(self.input, indent=2)}"
+            f"input={pyjson.dumps(self.input, indent=2, ensure_ascii=False)}"
         )
 
 
@@ -209,15 +234,14 @@ class ConverseResponse(StringifyMixin, BaseModel):
         return self.output.message
 
     def get_text(self) -> str:
-        """Flatten all content blocks into readable text."""
         return str(self.message)
 
     def get_tool_uses(self) -> List[ToolUse]:
-        tools: List[ToolUse] = []
-        for block in self.message.content:
-            if isinstance(block, ToolUseContentBlock):
-                tools.append(block.toolUse)
-        return tools
+        return [
+            block.toolUse
+            for block in self.message.content
+            if isinstance(block, ToolUseContentBlock)
+        ]
 
 
 # ==========================================================
