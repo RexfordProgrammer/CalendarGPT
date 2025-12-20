@@ -1,0 +1,156 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Callstorm INFRA stack — stable API Gateway, domain, DNS, IAM.
+  This stack should change rarely.
+
+Parameters:
+  DomainName:
+    Type: String
+    Default: rexdorchester.com
+
+  CertificateArn:
+    Type: String
+    Description: ACM cert ARN (must be in us-east-1)
+
+  StageName:
+    Type: String
+    Default: prod
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 30
+    MemorySize: 256
+
+Resources:
+
+  ############################
+  # WebSocket API (stable)
+  ############################
+  WebSocketApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: CallstormWebSocketApi
+      ProtocolType: WEBSOCKET
+      RouteSelectionExpression: "$request.body.action"
+
+  WebSocketStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref WebSocketApi
+      StageName: !Ref StageName
+      AutoDeploy: true
+
+
+  ############################
+  # Custom Domain
+  ############################
+  CustomDomain:
+    Type: AWS::ApiGatewayV2::DomainName
+    Properties:
+      DomainName: !Ref DomainName
+      DomainNameConfigurations:
+        - CertificateArn: !Ref CertificateArn
+          EndpointType: REGIONAL
+
+  ApiMapping:
+    Type: AWS::ApiGatewayV2::ApiMapping
+    DependsOn: WebSocketStage
+    Properties:
+      DomainName: !Ref CustomDomain
+      ApiId: !Ref WebSocketApi
+      Stage: !Ref StageName
+
+
+  ############################
+  # Route53
+  ############################
+  DomainAliasRecord:
+    Type: AWS::Route53::RecordSet
+    DependsOn: CustomDomain
+    Properties:
+      HostedZoneName: !Sub "${DomainName}."
+      Name: !Ref DomainName
+      Type: A
+      AliasTarget:
+        DNSName: !GetAtt CustomDomain.DomainNameConfigurations.0.ApiGatewayDomainName
+        HostedZoneId: !GetAtt CustomDomain.DomainNameConfigurations.0.HostedZoneId
+
+
+  ############################
+  # IAM — Base Lambda Policy
+  ############################
+  BaseLambdaExecutionPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: callstorm-lambda-base
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action:
+              - logs:CreateLogGroup
+              - logs:CreateLogStream
+              - logs:PutLogEvents
+            Resource: "*"
+
+          - Effect: Allow
+            Action:
+              - execute-api:ManageConnections
+            Resource: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:*
+
+
+  ############################
+  # IAM Roles (no code)
+  ############################
+  CallstormLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: callstorm-lambda-role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref BaseLambdaExecutionPolicy
+
+  OnSendMessageLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: callstorm-on-send-message-role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref BaseLambdaExecutionPolicy
+
+Outputs:
+
+  WebSocketApiId:
+    Description: API ID for WebSocket API
+    Value: !Ref WebSocketApi
+    Export:
+      Name: Callstorm-WebSocketApiId
+
+  WebSocketStageName:
+    Value: !Ref StageName
+    Export:
+      Name: Callstorm-WebSocketStage
+
+  CallstormLambdaRoleArn:
+    Value: !GetAtt CallstormLambdaRole.Arn
+    Export:
+      Name: Callstorm-LambdaRoleArn
+
+  OnSendMessageLambdaRoleArn:
+    Value: !GetAtt OnSendMessageLambdaRole.Arn
+    Export:
+      Name: Callstorm-OnSendMessageRoleArn

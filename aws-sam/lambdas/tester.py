@@ -1,6 +1,6 @@
 from datetime import datetime
-from on_send_message.tools.gsuite_tools.gsuite_auth import get_calendar_service
-from on_send_message.tools.gsuite_tools.gsuite_calendar_tools import create_calendar_event, get_calendar_events
+from .tools.gsuite_tools.gsuite_auth import get_calendar_service
+from .tools.gsuite_tools.gsuite_calendar_tools import create_calendar_event, get_calendar_events
 from zoneinfo import ZoneInfo
 
 if __name__ == "__main__":

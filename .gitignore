@@ -27,3 +27,6 @@ backend/lambdas/on_disconnect_lambda/function.zip
 backend/lambdas/on_send_message_lambda/function.zip
 /backend/aws-sam/.aws-sam
 CarSuggestionTool.code-workspace
+/aws-sam/layers/python
+/aws-sam/.aws-sam/build/OnSendMessageFunction
+/aws-sam/.aws-sam
