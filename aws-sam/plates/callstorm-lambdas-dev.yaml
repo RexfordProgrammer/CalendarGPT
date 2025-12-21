@@ -62,7 +62,14 @@ Resources:
                   - execute-api:ManageConnections
                   - execute-api:Invoke
                 Resource: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:*
-
+        - PolicyName: secretsmngrt
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - secretsmanager:GetSecretValue
+                Resource: arn:aws:secretsmanager:*:*:secret:google/oauth/client*
         - PolicyName: dynamodb
           PolicyDocument:
             Version: "2012-10-17"
@@ -98,6 +105,9 @@ Resources:
       CodeUri: ../lambdas/on_send_message
       Handler: orchestrator/lambda_function.lambda_handler
       Role: !GetAtt OnSendMessageDevRole.Arn
+      Environment:
+        Variables:
+          OAUTH_SERVER_SECRET: google/oauth/client
 
 
   ############################

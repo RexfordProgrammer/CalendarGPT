@@ -33,6 +33,7 @@ Resources:
   OAuthStartFunction:
     Type: AWS::Serverless::Function
     Properties:
+      FunctionName: oauth_start
       CodeUri: ../lambdas/oauth/
       Handler: start.lambda_handler
       Environment:
@@ -51,7 +52,8 @@ Resources:
               Action:
                 - s3:PutObject
                 - s3:HeadObject
-              Resource: arn:aws:s3:::callstorm-pickles/users/oauth/*
+              Resource: "*"
+              #Resource: arn:aws:s3:::callstorm-pickles/users/oauth/*
 
       Events:
         OAuthStart:
@@ -67,6 +69,7 @@ Resources:
   OAuthCallbackFunction:
     Type: AWS::Serverless::Function
     Properties:
+      FunctionName: oauth_callback
       CodeUri: ../lambdas/oauth/
       Handler: callback.lambda_handler
       Environment:
@@ -83,10 +86,9 @@ Resources:
             # S3 credential storage
             - Effect: Allow
               Action:
-                - s3:GetObject
-                - s3:PutObject
-                - s3:HeadObject
-              Resource: arn:aws:s3:::callstorm-pickles/users/oauth/*
+                - s3:*
+              Resource: "*"
+              # Resource: arn:aws:s3:::callstorm-pickles/users/oauth/*
 
       Events:
         OAuthCallback:

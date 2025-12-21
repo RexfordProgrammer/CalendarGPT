@@ -1,31 +1,87 @@
 import json
 import os
+import time
 import boto3
 import requests
 
-from google.oauth2.credentials import Credentials
+# =========================
+# Config
+# =========================
 
-SECRETS_ARN = os.environ["oauth_server_secret"]
+SECRETS_ID = os.environ["OAUTH_SERVER_SECRET"]
 
+STATE_BUCKET = "callstorm-oauth-state"
+STATE_PREFIX = "pending/"
+STATE_TTL_SECONDS = 600  # 10 minutes
+
+TOKEN_BUCKET = "callstorm-pickles"
+TOKEN_PREFIX = "users/oauth/"
+
+# =========================
+# AWS clients
+# =========================
+
+
+s3 = boto3.client("s3")
 secrets_client = boto3.client("secretsmanager")
 
 _cached_oauth_config = None
 
 
+# =========================
+# Helpers
+# =========================
+
 def get_oauth_config():
     global _cached_oauth_config
     if _cached_oauth_config is None:
-        resp = secrets_client.get_secret_value(SecretId=SECRETS_ARN)
+        resp = secrets_client.get_secret_value(
+            SecretId=SECRETS_ID
+        )
         _cached_oauth_config = json.loads(resp["SecretString"])
     return _cached_oauth_config
 
 
+def load_and_validate_state(state: str) -> dict:
+    key = f"{STATE_PREFIX}{state}"
+
+    try:
+        obj = s3.get_object(Bucket=STATE_BUCKET, Key=key)
+    except s3.exceptions.NoSuchKey:
+        raise ValueError("Invalid or expired OAuth state")
+
+    data = json.loads(obj["Body"].read())
+
+    issued_at = data.get("issued_at")
+    if not issued_at or time.time() - issued_at > STATE_TTL_SECONDS:
+        s3.delete_object(Bucket=STATE_BUCKET, Key=key)
+        raise ValueError("Expired OAuth state")
+
+    # One-time use
+    s3.delete_object(Bucket=STATE_BUCKET, Key=key)
+    return data
+
+
+def store_refresh_token(user_id: str, refresh_token: str) -> None:
+    s3.put_object(
+        Bucket=TOKEN_BUCKET,
+        Key=f"{TOKEN_PREFIX}{user_id}.json",
+        Body=json.dumps({
+            "refresh_token": refresh_token,
+            "stored_at": int(time.time()),
+        }),
+        ContentType="application/json",
+        ServerSideEncryption="AES256",
+    )
+
+
+# =========================
+# Handler
+# =========================
+
 def lambda_handler(event, context):
     params = event.get("queryStringParameters") or {}
 
-    # -----------------------------
-    # Handle OAuth errors
-    # -----------------------------
     if "error" in params:
         return {
             "statusCode": 400,
@@ -35,26 +91,33 @@ def lambda_handler(event, context):
     code = params.get("code")
     state = params.get("state")
 
-    if not code:
+    if not code or not state:
         return {
             "statusCode": 400,
-            "body": "Missing authorization code",
+            "body": "Missing authorization code or state",
         }
 
-    # TODO: validate `state` against what was issued in /oauth/start
+    # Validate CSRF state
+    try:
+        state_data = load_and_validate_state(state)
+    except ValueError as e:
+        return {
+            "statusCode": 400,
+            "body": str(e),
+        }
+
+    user_id = state_data.get("user", "rex")  # TEMP
 
     cfg = get_oauth_config()
 
-    # -----------------------------
     # Exchange code → tokens
-    # -----------------------------
     token_resp = requests.post(
         "https://oauth2.googleapis.com/token",
         data={
-            "client_id": cfg["client_id"],
-            "client_secret": cfg["client_secret"],
+            "client_id": cfg["web"]["client_id"],
+            "client_secret": cfg["web"]["client_secret"],
             "code": code,
-            "redirect_uri": cfg["redirect_uri"],
+            "redirect_uri": cfg["web"]["redirect_uris"][0],
             "grant_type": "authorization_code",
         },
         timeout=10,
@@ -64,38 +127,15 @@ def lambda_handler(event, context):
     token_data = token_resp.json()
 
     refresh_token = token_data.get("refresh_token")
-
     if not refresh_token:
-        # This can happen if Google thinks the user already consented
-        # but since you used prompt=consent, treat this as fatal
-        raise RuntimeError("No refresh token returned from Google")
+        return {
+            "statusCode": 400,
+            "body": "No refresh token returned from Google",
+        }
 
-    # -----------------------------
-    # Construct Google Credentials
-    # -----------------------------
-    creds = Credentials(
-        token=token_data.get("access_token"),
-        refresh_token=refresh_token,
-        token_uri="https://oauth2.googleapis.com/token",
-        client_id=cfg["client_id"],
-        client_secret=cfg["client_secret"],
-        scopes=[
-            "https://www.googleapis.com/auth/calendar",
-            "https://www.googleapis.com/auth/gmail.readonly",
-        ],
-    )
+    # Store refresh token only
+    store_refresh_token(user_id, refresh_token)
 
-    # -----------------------------
-    # Persist credentials (pickle)
-    # -----------------------------
-    from s3_db_tools import set_user_credentials
-
-    # TEMP: hardcoded user until identity wiring exists
-    set_user_credentials("rex", creds)
-
-    # -----------------------------
-    # Redirect back to frontend
-    # -----------------------------
     return {
         "statusCode": 302,
         "headers": {
