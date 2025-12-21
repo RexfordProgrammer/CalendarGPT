@@ -121,6 +121,7 @@ def normalize_calendar_events(raw_events: List[Dict[str, Any]]) -> List[Dict[str
                     "start": start,   # first occurrence only
                     "end": end,
                     "allDay": "date" in event["start"],
+                    #TODO: Remove the calendar indicator
                     "calendar": event.get("calendarName"),
                     "isRecurring": True,
                 }
@@ -189,6 +190,8 @@ def handle(
     )
 
     events = normalize_calendar_events(raw_events)
+    
+    
 
     # ---- Return authoritative result ----
     return ToolResultContentBlock(

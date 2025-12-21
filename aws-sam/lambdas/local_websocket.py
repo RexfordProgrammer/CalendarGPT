@@ -13,6 +13,9 @@ from collections import defaultdict
 from typing import Any, Awaitable, Callable, Dict, Optional
 from urllib.parse import parse_qs, urlparse
 
+from dotenv import load_dotenv
+load_dotenv()
+
 import websockets
 
 # ------------------------------------------------------------------

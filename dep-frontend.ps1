@@ -1,13 +1,16 @@
 # Stop on error
 
-Set-Location -Path $PSScriptRoot
-Set-Location (Join-Path '$Root' 'frontend')
+$FrontendFolder = Join-Path $PSScriptRoot 'frontend'
+$env:VITE_WS_URL = "wss://ws.rexdorchester.com"
+npm run build
+
+Set-Location -Path $FrontendFolder
 
 # Find the right name using 
 $ErrorActionPreference = "Stop"
 
-$BucketName = "callstorm-website-bucket"
-$BuildDir = Join-Path $PSScriptRoot "dist"
+$BucketName = "rexdorchester.com"
+$BuildDir = Join-Path $FrontendFolder "dist"
 
 Write-Host " Deploying contents of $BuildDir to s3://$BucketName"
 
