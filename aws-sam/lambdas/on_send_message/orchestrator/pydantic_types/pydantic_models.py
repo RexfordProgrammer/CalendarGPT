@@ -242,6 +242,21 @@ class ConverseResponse(StringifyMixin, BaseModel):
             for block in self.message.content
             if isinstance(block, ToolUseContentBlock)
         ]
+    
+    def strip_tool_uses(self) -> ConverseResponse:
+        contentblocks:ContentBlock = []
+        for block in self.message.content:
+            if not isinstance(block, ToolUseContentBlock):
+                contentblocks.append(block)
+        
+        if len(contentblocks) < 1:
+            contentblocks.append(TextContentBlock(text="Tool was used in turn set"))
+        
+        m = Message(role='assistant', content=contentblocks)
+        otpt = Output(message=m)
+        converseresponse = ConverseResponse(stopReason=self.stopReason, output=otpt,usage=self.usage)
+        
+        return converseresponse
 
 
 # ==========================================================

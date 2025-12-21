@@ -31,17 +31,16 @@ def call_orchestrator(connection_id: str, apigw, debug = True) -> None:
     emitter = Emitter(apigw, connection_id,debug)
     history: List[Message] = build_history_messages(connection_id)
     ### this begins upon message sent from frontend
+    ### Tool specs dont change between turns
+    tool_specs_list:  List[FullToolSpec] = tool_specs()
+    tool_info_blocks: ToolSpecsBundle = output_tool_specs()
+    tool_config: ToolConfig = tool_info_blocks.tool_config
+    # print(tool_specs_list)
     for turn in range(MAX_TURNS):
         history = prune_history(history)
-        tool_result_blocks: List[ToolResultContentBlock] = []
         emitter.debug_emit(f"Turn {turn+1} history: ", history)
-
-        tool_specs_list:  List[FullToolSpec] = tool_specs()
-        # print(tool_specs_list)
         system_prompt = build_system_prompt(tool_specs_list, turn, MAX_TURNS) ## turn aware prompt builder
-
-        tool_info_blocks: ToolSpecsBundle = output_tool_specs()
-        tool_config: ToolConfig = tool_info_blocks.tool_config
+        
         payload = ConversePayload(modelId="ai21.jamba-1-5-large-v1:0",
                                   system=[system_prompt],
                                   messages=history,
@@ -54,12 +53,13 @@ def call_orchestrator(connection_id: str, apigw, debug = True) -> None:
             err = f"Model call failed: {e}"
             emitter.emit(err)
             break
-
-        save_assistant_message(connection_id, response) # persists and returns message
+        tool_uses: List[ToolUse] = response.get_tool_uses()
+        # emitter.debug_emit("tool_uses", tool_uses)
+        
+        save_assistant_message(connection_id, response.strip_tool_uses()) # persists and returns message
         assistant_text = response.get_text()
         history.append(response.output.message)
-        tool_uses: List[ToolUse] = response.get_tool_uses()
-        emitter.debug_emit("tool_uses", tool_uses)
+        
         if not tool_uses: # If no tools, it's either the final answer or a nudge
             reply = "".join(assistant_text).strip()
             if reply or turn == MAX_TURNS - 1: # If we have a reply, or we've hit max turns, emit and break
@@ -71,15 +71,7 @@ def call_orchestrator(connection_id: str, apigw, debug = True) -> None:
         if tool_uses:
             with ThreadPoolExecutor(max_workers=10) as executor:
                 futures = [
-                    executor.submit(
-                        dispatch,
-                        tu.name,
-                        connection_id,
-                        tu.input,
-                        tu.toolUseId,
-                        bedrock,
-                        debug
-                    )
+                    executor.submit(dispatch,tu.name,connection_id,tu.input,tu.toolUseId,bedrock,debug)
                     for tu in tool_uses
                 ]
                 
@@ -87,8 +79,8 @@ def call_orchestrator(connection_id: str, apigw, debug = True) -> None:
                     emitter.emit(f"Calling tool: {tu.name}") #TODO: add friendly name
                     emitter.debug_emit(f"Tool Call ", tu)
 
+                # tool_result_blocks: List[ToolResultContentBlock] = []
                 tool_result_blocks = []
-                emitter.debug_emit("Tool results: ", tool_result_blocks)
                 for future in as_completed(futures, timeout=30):
                     try:
                         result = future.result()
@@ -100,6 +92,6 @@ def call_orchestrator(connection_id: str, apigw, debug = True) -> None:
         ###################### THIS WILL RETURN TOOL USE BLOCKS
         if tool_result_blocks:
             user_tool_result_entry = Message(role="user", content=tool_result_blocks)
-            save_user_tool_results(connection_id, tool_result_blocks)
+            # save_user_tool_results(connection_id, tool_result_blocks)
             history.append(user_tool_result_entry)
             emitter.debug_emit("Tool Results Ready. Re-calling model.",user_tool_result_entry)

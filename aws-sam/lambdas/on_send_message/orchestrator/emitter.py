@@ -6,11 +6,6 @@ from pydantic import BaseModel
 
 #TODO: please for the love of god refactor this and make it such that not so much junk is needed here. Horrible.
 
-class WebSocketPayload(BaseModel):
-    """Model for the data sent over the WebSocket."""
-    type: Literal["bedrock_reply"]
-    reply: str
-
 _MAX_FRAME_BYTES = 28_000
 DEBUG = True
 def _safe_json(obj: Any) -> str:
@@ -21,6 +16,13 @@ def _safe_json(obj: Any) -> str:
         return json.dumps(obj, ensure_ascii=False, default=str)
     except Exception: #pylint: disable=broad-exception-caught
         return str(obj)
+
+
+class WebSocketPayload(BaseModel):
+    """Model for the data sent over the WebSocket."""
+    type: Literal["bedrock_reply"]
+    channel: Literal["chat","debug"]
+    reply: str
 
 class Emitter:
     """Handles sending messages to the connected client via API Gateway WebSocket."""
@@ -109,13 +111,13 @@ class Emitter:
                 chunk_text = reply_bytes[start:end].decode("utf-8", errors="ignore")
                 # FIX APPLIED HERE for chunked message:
                 chunks.append(
-                    WebSocketPayload(type="bedrock_reply", reply=f"[{idx}/{total}] {chunk_text}")
+                    WebSocketPayload(type="bedrock_reply",channel="chat", reply=f"[{idx}/{total}] {chunk_text}")
                 )
                 start = end
                 idx += 1
         else:
             # FIX APPLIED HERE for single message:
-            chunks.append(WebSocketPayload(type="bedrock_reply", reply=text_str))
+            chunks.append(WebSocketPayload(type="bedrock_reply",channel="chat", reply=text_str))
 
         ok_all = True
         for payload in chunks:
@@ -148,12 +150,12 @@ class Emitter:
                 end = min(start + _MAX_FRAME_BYTES, len(reply_bytes))
                 chunk_text = reply_bytes[start:end].decode("utf-8", errors="ignore")
                 chunks.append(
-                    WebSocketPayload(type="bedrock_reply", reply=f"[{idx}/{total}] {chunk_text}")
+                    WebSocketPayload(type="bedrock_reply",channel="debug", reply=f"[{idx}/{total}] {chunk_text}")
                 )
                 start = end
                 idx += 1
         else:
-            chunks.append(WebSocketPayload(type="bedrock_reply", reply=text))
+            chunks.append(WebSocketPayload(type="bedrock_reply",channel="debug", reply=text))
 
         for payload in chunks:
             self._send_payload(payload)
