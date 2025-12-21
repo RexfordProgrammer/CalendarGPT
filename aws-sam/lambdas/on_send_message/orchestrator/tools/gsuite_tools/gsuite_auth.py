@@ -14,23 +14,23 @@ CREDENTIALS_PATH = BASE_DIR / "credentials.json"
 
 REDIRECT_URI = "https://YOUR_API_ID.execute-api.us-east-1.amazonaws.com/oauth/callback"
 
-def get_oauth_url(username: str) -> str:
-    flow = Flow.from_client_secrets_file(
-        CREDENTIALS_PATH,
-        scopes=SCOPES,
-        redirect_uri=REDIRECT_URI,
-    )
+# def get_oauth_url(username: str) -> str:
+#     flow = Flow.from_client_secrets_file(
+#         CREDENTIALS_PATH,
+#         scopes=SCOPES,
+#         redirect_uri=REDIRECT_URI,
+#     )
 
-    auth_url, state = flow.authorization_url(
-        access_type="offline",
-        include_granted_scopes="true",
-        prompt="consent",
-    )
+#     auth_url, state = flow.authorization_url(
+#         access_type="offline",
+#         include_granted_scopes="true",
+#         prompt="consent",
+#     )
 
-    # Store `state` temporarily (DynamoDB or in-memory cache)
-    store_oauth_state(username, state)
+#     # Store `state` temporarily (DynamoDB or in-memory cache)
+#     store_oauth_state(username, state)
 
-    return auth_url
+#     return auth_url
 
 
 def get_calendar_service(username:str):

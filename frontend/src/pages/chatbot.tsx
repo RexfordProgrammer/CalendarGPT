@@ -47,7 +47,7 @@ const ChatMessage = React.memo(({ msg }: { msg: Message }) => {
           ${isUser ? "usr-bg text-white" : "bg-gray-200 text-black"}`}
       >
         {msg.markdown ? (
-          <div className="prose prose-sm max-w-none">
+          <div className="prose prose-sm max-w-none whitespace-pre-wrap">
             <ReactMarkdown remarkPlugins={[remarkGfm]}>
               {msg.content}
             </ReactMarkdown>
@@ -103,7 +103,6 @@ function App() {
         if (parsed?.type === "bedrock_reply") {
           if (parsed.channel === "debug") {
             appendDebug(parsed.reply);
-            setDebugOpen(true);
             return;
           }
 
@@ -202,7 +201,7 @@ function App() {
         <section className="card futuristic-card w-full max-w-4xl h-[85vh] flex flex-col">
           {/* Header */}
           <div className="flex items-center justify-between mb-2">
-            <h1 className="glow text-center flex-1">MosaicBot</h1>
+            <h1 className="glow text-center flex-1">Rexford Dorchester's Admin Assistant</h1>
             <button
               onClick={() => setDebugOpen((v) => !v)}
               className="text-xs px-2 py-1 rounded border border-gray-400 text-gray-500 hover:text-gray-800 hover:border-gray-600 transition"

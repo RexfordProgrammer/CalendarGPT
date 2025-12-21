@@ -3,7 +3,7 @@ import os
 from typing import List 
 from datetime import datetime
 from .pydantic_types.pydantic_models import FullToolSpec, SystemPrompt
-
+from datetime import timedelta
 def build_system_prompt(specs: List[FullToolSpec], turn: int, max_turns: int) -> SystemPrompt:
     """
     Construct system prompt with tool listings from Pydantic FullToolSpec objects 
@@ -25,8 +25,12 @@ def build_system_prompt(specs: List[FullToolSpec], turn: int, max_turns: int) ->
         with open(appendix_path, "r", encoding="utf-8") as f:
             appendix_text = f.read().strip()
     current_datetime = datetime.now()
-    print(current_datetime)
+    day_name = current_datetime.strftime("%A")
+    nextweek = current_datetime + timedelta(days=7)
+    lastweek = current_datetime - timedelta(days=7)
 
+    print(day_name)  # e.g. "Monday"
+    
     # 3. Base prompt
     base_prompt = (
         "Available tools:\n"
@@ -36,7 +40,9 @@ def build_system_prompt(specs: List[FullToolSpec], turn: int, max_turns: int) ->
         "- Never describe tool calls in plain text.\n"
         "- Do NOT include tool JSON in user-visible replies.\n"
         "- Be conversational and concise.\n"
-        f"The current time for your use in responding is: {current_datetime} "
+        f"The current time for your use in responding is: {current_datetime} The day is {day_name}"
+        f"Next week would start today {current_datetime} and end {nextweek}"
+        f"Last week starts {lastweek} and ends {current_datetime}"
     )
 
     # 4. Add appendix if exists
