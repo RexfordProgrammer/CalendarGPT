@@ -8,6 +8,8 @@ s3 = boto3.client("s3")
 BUCKET = "callstorm-pickles"
 KEY_BASE = "/users/"
 
+
+#TODO: 
 def set_pickle(username:str, obj):
     """writes a pickle to storage"""
     data = pickle.dumps(obj)

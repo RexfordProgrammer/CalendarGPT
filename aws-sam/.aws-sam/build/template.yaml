@@ -1,74 +1,17 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: "Callstorm SAM stack \u2014 WebSocket API (ApiGatewayV2), explicit routing,\
-  \ per-Lambda IAM roles, DynamoDB tables.\n"
+Description: "Callstorm DEV stack \u2014 on_send_message only, sane IAM, integration\
+  \ included.\n"
 Globals:
   Function:
     Runtime: python3.12
     Timeout: 30
     MemorySize: 256
 Resources:
-  WebSocketApi:
-    Type: AWS::ApiGatewayV2::Api
-    Properties:
-      Name: CallstormWebSocketApi
-      ProtocolType: WEBSOCKET
-      RouteSelectionExpression: $request.body.action
-  WebSocketStage:
-    Type: AWS::ApiGatewayV2::Stage
-    Properties:
-      ApiId:
-        Ref: WebSocketApi
-      StageName: prod
-      AutoDeploy: true
-  MessagesTable:
-    Type: AWS::DynamoDB::Table
-    Properties:
-      TableName: messages
-      BillingMode: PAY_PER_REQUEST
-      AttributeDefinitions:
-      - AttributeName: connectionId
-        AttributeType: S
-      KeySchema:
-      - AttributeName: connectionId
-        KeyType: HASH
-  UserInfoTable:
-    Type: AWS::DynamoDB::Table
-    Properties:
-      TableName: userinfo
-      BillingMode: PAY_PER_REQUEST
-      AttributeDefinitions:
-      - AttributeName: username
-        AttributeType: S
-      - AttributeName: lifeDomain
-        AttributeType: S
-      KeySchema:
-      - AttributeName: username
-        KeyType: HASH
-      - AttributeName: lifeDomain
-        KeyType: RANGE
-  BaseLambdaExecutionPolicy:
-    Type: AWS::IAM::ManagedPolicy
-    Properties:
-      ManagedPolicyName: callstorm-lambda-base
-      PolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-        - Effect: Allow
-          Action:
-          - logs:CreateLogGroup
-          - logs:CreateLogStream
-          - logs:PutLogEvents
-          Resource: '*'
-        - Effect: Allow
-          Action:
-          - execute-api:ManageConnections
-          Resource:
-            Fn::Sub: arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:*
-  CallstormLambdaRole:
+  OnSendMessageDevRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: callstorm-lambda-role
+      RoleName: callstorm-on-send-message-role-dev
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -76,10 +19,45 @@ Resources:
           Principal:
             Service: lambda.amazonaws.com
           Action: sts:AssumeRole
-      ManagedPolicyArns:
-      - Ref: BaseLambdaExecutionPolicy
       Policies:
-      - PolicyName: dynamodb-access
+      - PolicyName: logs
+        PolicyDocument:
+          Version: '2012-10-17'
+          Statement:
+          - Effect: Allow
+            Action:
+            - logs:CreateLogGroup
+            - logs:CreateLogStream
+            - logs:PutLogEvents
+            Resource: '*'
+      - PolicyName: s3-rw
+        PolicyDocument:
+          Version: '2012-10-17'
+          Statement:
+          - Effect: Allow
+            Action:
+            - s3:ListAllMyBuckets
+            Resource: '*'
+          - Effect: Allow
+            Action:
+            - s3:GetObject
+            - s3:PutObject
+            - s3:DeleteObject
+            - s3:ListBucket
+            Resource:
+            - arn:aws:s3:::*
+            - arn:aws:s3:::*/*
+      - PolicyName: websocket-emit
+        PolicyDocument:
+          Version: '2012-10-17'
+          Statement:
+          - Effect: Allow
+            Action:
+            - execute-api:ManageConnections
+            - execute-api:Invoke
+            Resource:
+              Fn::Sub: arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:*
+      - PolicyName: dynamodb
         PolicyDocument:
           Version: '2012-10-17'
           Statement:
@@ -90,13 +68,9 @@ Resources:
             - dynamodb:UpdateItem
             - dynamodb:Query
             Resource:
-            - Fn::GetAtt:
-              - MessagesTable
-              - Arn
-            - Fn::GetAtt:
-              - UserInfoTable
-              - Arn
-      - PolicyName: bedrock-access
+            - Fn::ImportValue: Callstorm-MessagesTableArn
+            - Fn::ImportValue: Callstorm-UserInfoTableArn
+      - PolicyName: bedrock
         PolicyDocument:
           Version: '2012-10-17'
           Statement:
@@ -105,109 +79,15 @@ Resources:
             - bedrock:InvokeModel
             - bedrock:InvokeModelWithResponseStream
             Resource: arn:aws:bedrock:*::foundation-model/*
-      - PolicyName: secretsmanager-access
-        PolicyDocument:
-          Version: '2012-10-17'
-          Statement:
-          - Effect: Allow
-            Action:
-            - secretsmanager:GetSecretValue
-            Resource: '*'
-  OnSendMessageLambdaRole:
-    Type: AWS::IAM::Role
-    Properties:
-      RoleName: callstorm-on-send-message-role
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-        - Effect: Allow
-          Principal:
-            Service: lambda.amazonaws.com
-          Action: sts:AssumeRole
-      ManagedPolicyArns:
-      - Ref: BaseLambdaExecutionPolicy
-      Policies:
-      - PolicyName: full-dynamodb
-        PolicyDocument:
-          Version: '2012-10-17'
-          Statement:
-          - Effect: Allow
-            Action: dynamodb:*
-            Resource: '*'
-      - PolicyName: full-s3
-        PolicyDocument:
-          Version: '2012-10-17'
-          Statement:
-          - Effect: Allow
-            Action: s3:*
-            Resource: '*'
-      - PolicyName: bedrock-access
-        PolicyDocument:
-          Version: '2012-10-17'
-          Statement:
-          - Effect: Allow
-            Action:
-            - bedrock:InvokeModel
-            - bedrock:InvokeModelWithResponseStream
-            Resource: arn:aws:bedrock:*::foundation-model/*
-  OnConnectFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      FunctionName: on_connect
-      CodeUri: OnConnectFunction
-      Handler: lambda_function.lambda_handler
-      Role:
-        Fn::GetAtt:
-        - CallstormLambdaRole
-        - Arn
-    Metadata:
-      SamResourceId: OnConnectFunction
-  OnDisconnectFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      FunctionName: on_disconnect
-      CodeUri: OnDisconnectFunction
-      Handler: lambda_function.lambda_handler
-      Role:
-        Fn::GetAtt:
-        - CallstormLambdaRole
-        - Arn
-    Metadata:
-      SamResourceId: OnDisconnectFunction
-  OnDefaultFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      FunctionName: on_default
-      CodeUri: OnDefaultFunction
-      Handler: lambda_function.lambda_handler
-      Role:
-        Fn::GetAtt:
-        - CallstormLambdaRole
-        - Arn
-    Metadata:
-      SamResourceId: OnDefaultFunction
-  OnLoginFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      FunctionName: on_login
-      CodeUri: OnLoginFunction
-      Handler: lambda_function.lambda_handler
-      Role:
-        Fn::GetAtt:
-        - CallstormLambdaRole
-        - Arn
-    Metadata:
-      SamResourceId: OnLoginFunction
   OnSendMessageFunction:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: on_send_message
       CodeUri: OnSendMessageFunction
       Handler: orchestrator/lambda_function.lambda_handler
-      Runtime: python3.12
       Role:
         Fn::GetAtt:
-        - OnSendMessageLambdaRole
+        - OnSendMessageDevRole
         - Arn
     Metadata:
       SamResourceId: OnSendMessageFunction
@@ -219,125 +99,28 @@ Resources:
         Ref: OnSendMessageFunction
       Principal: apigateway.amazonaws.com
       SourceArn:
-        Fn::Sub: arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${WebSocketApi}/*/*
-  OnConnectPermission:
-    Type: AWS::Lambda::Permission
-    Properties:
-      Action: lambda:InvokeFunction
-      FunctionName:
-        Ref: OnConnectFunction
-      Principal: apigateway.amazonaws.com
-      SourceArn:
-        Fn::Sub: arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${WebSocketApi}/*/*
-  OnDisconnectPermission:
-    Type: AWS::Lambda::Permission
-    Properties:
-      Action: lambda:InvokeFunction
-      FunctionName:
-        Ref: OnDisconnectFunction
-      Principal: apigateway.amazonaws.com
-      SourceArn:
-        Fn::Sub: arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${WebSocketApi}/*/*
-  OnDefaultPermission:
-    Type: AWS::Lambda::Permission
-    Properties:
-      Action: lambda:InvokeFunction
-      FunctionName:
-        Ref: OnDefaultFunction
-      Principal: apigateway.amazonaws.com
-      SourceArn:
-        Fn::Sub: arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${WebSocketApi}/*/*
-  OnLoginPermission:
-    Type: AWS::Lambda::Permission
-    Properties:
-      Action: lambda:InvokeFunction
-      FunctionName:
-        Ref: OnLoginFunction
-      Principal: apigateway.amazonaws.com
-      SourceArn:
-        Fn::Sub: arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${WebSocketApi}/*/*
-  ConnectIntegration:
-    Type: AWS::ApiGatewayV2::Integration
-    Properties:
-      ApiId:
-        Ref: WebSocketApi
-      IntegrationType: AWS_PROXY
-      IntegrationUri:
-        Fn::Sub: arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${OnConnectFunction.Arn}/invocations
-  ConnectRoute:
-    Type: AWS::ApiGatewayV2::Route
-    Properties:
-      ApiId:
-        Ref: WebSocketApi
-      RouteKey: $connect
-      Target:
-        Fn::Sub: integrations/${ConnectIntegration}
-  DisconnectIntegration:
-    Type: AWS::ApiGatewayV2::Integration
-    Properties:
-      ApiId:
-        Ref: WebSocketApi
-      IntegrationType: AWS_PROXY
-      IntegrationUri:
-        Fn::Sub: arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${OnDisconnectFunction.Arn}/invocations
-  DisconnectRoute:
-    Type: AWS::ApiGatewayV2::Route
-    Properties:
-      ApiId:
-        Ref: WebSocketApi
-      RouteKey: $disconnect
-      Target:
-        Fn::Sub: integrations/${DisconnectIntegration}
-  DefaultIntegration:
-    Type: AWS::ApiGatewayV2::Integration
-    Properties:
-      ApiId:
-        Ref: WebSocketApi
-      IntegrationType: AWS_PROXY
-      IntegrationUri:
-        Fn::Sub: arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${OnDefaultFunction.Arn}/invocations
-  DefaultRoute:
-    Type: AWS::ApiGatewayV2::Route
-    Properties:
-      ApiId:
-        Ref: WebSocketApi
-      RouteKey: $default
-      Target:
-        Fn::Sub: integrations/${DefaultIntegration}
-  LoginIntegration:
-    Type: AWS::ApiGatewayV2::Integration
-    Properties:
-      ApiId:
-        Ref: WebSocketApi
-      IntegrationType: AWS_PROXY
-      IntegrationUri:
-        Fn::Sub: arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${OnLoginFunction.Arn}/invocations
-  LoginRoute:
-    Type: AWS::ApiGatewayV2::Route
-    Properties:
-      ApiId:
-        Ref: WebSocketApi
-      RouteKey: login
-      Target:
-        Fn::Sub: integrations/${LoginIntegration}
+        Fn::Sub:
+        - arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiId}/*/*
+        - ApiId:
+            Fn::ImportValue: Callstorm-WebSocketApiId
   SendMessageIntegration:
     Type: AWS::ApiGatewayV2::Integration
     Properties:
       ApiId:
-        Ref: WebSocketApi
+        Fn::ImportValue: Callstorm-WebSocketApiId
       IntegrationType: AWS_PROXY
       IntegrationUri:
-        Fn::Sub: arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${OnSendMessageFunction.Arn}/invocations
+        Fn::Sub:
+        - arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${Arn}/invocations
+        - Arn:
+            Fn::GetAtt:
+            - OnSendMessageFunction
+            - Arn
   SendMessageRoute:
     Type: AWS::ApiGatewayV2::Route
     Properties:
       ApiId:
-        Ref: WebSocketApi
+        Fn::ImportValue: Callstorm-WebSocketApiId
       RouteKey: send_message
       Target:
         Fn::Sub: integrations/${SendMessageIntegration}
-Outputs:
-  WebSocketUrl:
-    Description: WebSocket endpoint
-    Value:
-      Fn::Sub: wss://${WebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/prod

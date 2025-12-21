@@ -1,0 +1,245 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Callstorm APP stack — Lambdas, permissions, integrations, routes.
+  Safe to redeploy frequently. IAM is defined here (no roles stack).
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 30
+    MemorySize: 256
+
+Parameters:
+  StageName:
+    Type: String
+    Default: prod
+
+Resources:
+
+  ############################
+  # IAM — Base Managed Policy
+  ############################
+  BaseLambdaExecutionPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: callstorm-lambda-base-app
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          # CloudWatch Logs
+          - Effect: Allow
+            Action:
+              - logs:CreateLogGroup
+              - logs:CreateLogStream
+              - logs:PutLogEvents
+            Resource: "*"
+
+          # WebSocket management API (reliable permissions)
+          - Effect: Allow
+            Action:
+              - execute-api:ManageConnections
+              - execute-api:Invoke
+            Resource: "*"
+
+
+  ############################
+  # IAM — Role used by stable Lambdas
+  ############################
+  CallstormAppLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: callstorm-lambda-role-app
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref BaseLambdaExecutionPolicy
+      Policies:
+        - PolicyName: dynamodb-access
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:Query
+                Resource:
+                  - !ImportValue Callstorm-MessagesTableArn
+                  - !ImportValue Callstorm-UserInfoTableArn
+
+
+  ############################
+  # Lambda Functions (stable set)
+  ############################
+  OnConnectFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: on_connect
+      CodeUri: ../lambdas/on_connect
+      Handler: lambda_function.lambda_handler
+      Role: !GetAtt CallstormAppLambdaRole.Arn
+      Environment:
+        Variables:
+          STAGE: !Ref StageName
+
+  OnDisconnectFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: on_disconnect
+      CodeUri: ../lambdas/on_disconnect
+      Handler: lambda_function.lambda_handler
+      Role: !GetAtt CallstormAppLambdaRole.Arn
+      Environment:
+        Variables:
+          STAGE: !Ref StageName
+
+  OnDefaultFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: on_default
+      CodeUri: ../lambdas/on_default
+      Handler: lambda_function.lambda_handler
+      Role: !GetAtt CallstormAppLambdaRole.Arn
+      Environment:
+        Variables:
+          STAGE: !Ref StageName
+
+  OnLoginFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: on_login
+      CodeUri: ../lambdas/on_login
+      Handler: lambda_function.lambda_handler
+      Role: !GetAtt CallstormAppLambdaRole.Arn
+      Environment:
+        Variables:
+          STAGE: !Ref StageName
+
+
+  ############################
+  # Lambda Permissions (API Gateway -> Lambda)
+  ############################
+  OnConnectPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref OnConnectFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub
+        - arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiId}/*/*
+        - ApiId: !ImportValue Callstorm-WebSocketApiId
+
+  OnDisconnectPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref OnDisconnectFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub
+        - arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiId}/*/*
+        - ApiId: !ImportValue Callstorm-WebSocketApiId
+
+  OnDefaultPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref OnDefaultFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub
+        - arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiId}/*/*
+        - ApiId: !ImportValue Callstorm-WebSocketApiId
+
+  OnLoginPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref OnLoginFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub
+        - arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiId}/*/*
+        - ApiId: !ImportValue Callstorm-WebSocketApiId
+
+
+  ############################
+  # API Gateway Integrations
+  ############################
+  ConnectIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !ImportValue Callstorm-WebSocketApiId
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Sub
+        - arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${Arn}/invocations
+        - Arn: !GetAtt OnConnectFunction.Arn
+
+  DisconnectIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !ImportValue Callstorm-WebSocketApiId
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Sub
+        - arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${Arn}/invocations
+        - Arn: !GetAtt OnDisconnectFunction.Arn
+
+  DefaultIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !ImportValue Callstorm-WebSocketApiId
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Sub
+        - arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${Arn}/invocations
+        - Arn: !GetAtt OnDefaultFunction.Arn
+
+  LoginIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !ImportValue Callstorm-WebSocketApiId
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Sub
+        - arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${Arn}/invocations
+        - Arn: !GetAtt OnLoginFunction.Arn
+
+
+  ############################
+  # API Gateway Routes
+  ############################
+  ConnectRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !ImportValue Callstorm-WebSocketApiId
+      RouteKey: $connect
+      Target: !Sub integrations/${ConnectIntegration}
+
+  DisconnectRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !ImportValue Callstorm-WebSocketApiId
+      RouteKey: $disconnect
+      Target: !Sub integrations/${DisconnectIntegration}
+
+  DefaultRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !ImportValue Callstorm-WebSocketApiId
+      RouteKey: $default
+      Target: !Sub integrations/${DefaultIntegration}
+
+  LoginRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !ImportValue Callstorm-WebSocketApiId
+      RouteKey: login
+      Target: !Sub integrations/${LoginIntegration}
+
+
+Outputs:
+  AppLambdaRoleArn:
+    Description: Role ARN used by stable app Lambdas
+    Value: !GetAtt CallstormAppLambdaRole.Arn

@@ -1,0 +1,152 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  Callstorm IAM Roles Stack — shared Lambda execution roles.
+  Depends on callstorm-data exports.
+
+
+
+Resources:
+
+  ############################
+  # Base Managed Policy
+  ############################
+  BaseLambdaExecutionPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: callstorm-lambda-base
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+
+          # CloudWatch logs
+          - Effect: Allow
+            Action:
+              - logs:CreateLogGroup
+              - logs:CreateLogStream
+              - logs:PutLogEvents
+            Resource: "*"
+
+          # WebSocket emit + connection management
+          - Effect: Allow
+            Action:
+              - execute-api:Invoke
+              - execute-api:ManageConnections
+            Resource:
+            - !Sub
+                - arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiId}/*/*/@connections/*
+                - ApiId: !ImportValue Callstorm-WebSocketApiId
+
+  ############################
+  # Shared Lambda Role
+  ############################
+  CallstormLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: callstorm-lambda-role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+
+      ManagedPolicyArns:
+        - !Ref BaseLambdaExecutionPolicy
+
+      Policies:
+        - PolicyName: dynamodb-access
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:Query
+                Resource:
+                  - !ImportValue Callstorm-MessagesTableArn
+                  - !ImportValue Callstorm-UserInfoTableArn
+
+        - PolicyName: bedrock-access
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                  - bedrock:InvokeModelWithResponseStream
+                Resource: arn:aws:bedrock:*::foundation-model/*
+
+        - PolicyName: secretsmanager-access
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - secretsmanager:GetSecretValue
+                Resource: "*"
+
+
+  ############################
+  # on_send_message Exclusive Role
+  ############################
+  OnSendMessageLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: callstorm-on-send-message-role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+
+      ManagedPolicyArns:
+        - !Ref BaseLambdaExecutionPolicy
+
+      Policies:
+        - PolicyName: full-dynamodb
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: dynamodb:*
+                Resource: "*"
+
+        - PolicyName: full-s3
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: s3:*
+                Resource: "*"
+
+        - PolicyName: bedrock-access
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                  - bedrock:InvokeModelWithResponseStream
+                Resource: arn:aws:bedrock:*::foundation-model/*
+
+
+############################
+# Outputs
+############################
+Outputs:
+  CallstormLambdaRoleArn:
+    Description: ARN for shared Lambda role
+    Value: !GetAtt CallstormLambdaRole.Arn
+    Export:
+      Name: Callstorm-LambdaRoleArn
+
+  OnSendMessageLambdaRoleArn:
+    Description: ARN for on_send_message Lambda role
+    Value: !GetAtt OnSendMessageLambdaRole.Arn
+    Export:
+      Name: Callstorm-OnSendMessageRoleArn
