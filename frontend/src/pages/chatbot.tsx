@@ -3,26 +3,14 @@ import { createRoot } from "react-dom/client";
 import { Virtuoso } from "react-virtuoso";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { Send, Paperclip } from "lucide-react";
 import "@/styles/style.css";
 
 /* =========================
    Config
    ========================= */
 const WS_URL = import.meta.env.VITE_WS_URL;
-
-const DEV_TOKEN_STORAGE_KEY = "dev_ws_token";
-const DEV_TOKEN_OVERRIDE: string | null = null;
-
-function getDevToken(): string {
-  if (DEV_TOKEN_OVERRIDE) return DEV_TOKEN_OVERRIDE;
-
-  let token = localStorage.getItem(DEV_TOKEN_STORAGE_KEY);
-  if (!token) {
-    token = crypto.randomUUID();
-    localStorage.setItem(DEV_TOKEN_STORAGE_KEY, token);
-  }
-  return token;
-}
+const API_BASE = "https://api.rexdorchester.com";
 
 /* =========================
    Types
@@ -34,43 +22,141 @@ type Message = {
   markdown: boolean;
 };
 
+type AuthState = {
+  token: string;
+};
+
 /* =========================
-   Message bubble
+   API helpers
    ========================= */
-const ChatMessage = React.memo(({ msg }: { msg: Message }) => {
+async function signup(username: string, password: string) {
+  const res = await fetch(`${API_BASE}/signup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+
+  if (!res.ok) {
+    throw new Error("Signup failed");
+  }
+}
+
+async function login(username: string, password: string): Promise<string> {
+  const res = await fetch(`${API_BASE}/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+
+  if (!res.ok) {
+    throw new Error("Login failed");
+  }
+
+  const data = await res.json();
+  return data.token;
+}
+
+/* =========================
+   Auth UI
+   ========================= */
+function AuthPanel({ onAuth }: { onAuth: (token: string) => void }) {
+  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit() {
+    try {
+      setError(null);
+      if (mode === "signup") {
+        await signup(username, password);
+      }
+      const token = await login(username, password);
+      onAuth(token);
+    } catch (e) {
+      setError("Authentication failed");
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 bg-black/60 flex items-center justify-center">
+      <div className="bg-white rounded-xl p-6 w-80">
+        <h2 className="font-bold mb-4">
+          {mode === "login" ? "Login" : "Create account"}
+        </h2>
+
+        <input
+          className="w-full mb-2 border p-2 rounded"
+          placeholder="Username"
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+        />
+
+        <input
+          type="password"
+          className="w-full mb-3 border p-2 rounded"
+          placeholder="Password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+
+        {error && <div className="text-red-600 text-sm mb-2">{error}</div>}
+
+        <button
+          className="w-full bg-blue-600 text-white py-2 rounded"
+          onClick={submit}
+        >
+          Continue
+        </button>
+
+        <button
+          className="mt-2 text-xs text-gray-500 w-full"
+          onClick={() => setMode(mode === "login" ? "signup" : "login")}
+        >
+          {mode === "login"
+            ? "Create account"
+            : "Already have an account?"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* =========================
+   Chat Message
+   ========================= */
+const ChatMessage = ({ msg }: { msg: Message }) => {
   const isUser = msg.role === "user";
 
   return (
-    <div className={`flex w-full mb-2 ${isUser ? "justify-end" : "justify-start"}`}>
+    <div className={`flex mb-3 ${isUser ? "justify-end" : "justify-start"}`}>
       <div
-        className={`max-w-[75%] rounded-xl px-4 py-2 text-sm leading-relaxed
-          ${isUser ? "usr-bg text-white" : "bg-gray-200 text-black"}`}
+        className={`max-w-[80%] rounded-xl px-4 py-2 text-sm ${
+          isUser
+            ? "bg-blue-600 text-white"
+            : "bg-white border text-gray-900"
+        }`}
       >
         {msg.markdown ? (
-          <div className="prose prose-sm max-w-none whitespace-pre-wrap">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>
-              {msg.content}
-            </ReactMarkdown>
-          </div>
+          <ReactMarkdown remarkPlugins={[remarkGfm]}>
+            {msg.content}
+          </ReactMarkdown>
         ) : (
           msg.content
         )}
       </div>
     </div>
   );
-});
-ChatMessage.displayName = "ChatMessage";
+};
 
 /* =========================
-   App
+   Main App
    ========================= */
 function App() {
+  const [auth, setAuth] = useState<AuthState | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [connected, setConnected] = useState(false);
-
-  const [debugMessages, setDebugMessages] = useState<string[]>([]);
-  const [debugOpen, setDebugOpen] = useState(false);
 
   const socketRef = useRef<WebSocket | null>(null);
   const virtuosoRef = useRef<any>(null);
@@ -80,45 +166,32 @@ function App() {
     setMessages((prev) => [...prev, { ...msg, id: crypto.randomUUID() }]);
   };
 
-  const appendDebug = (text: string) => {
-    setDebugMessages((prev) => [...prev, text]);
-  };
-
-  /* =========================
+  /* -------------------------
      WebSocket lifecycle
-     ========================= */
+     ------------------------- */
   useEffect(() => {
-    const token = getDevToken();
-    const wsUrl = `${WS_URL}/?token=${encodeURIComponent(token)}`;
+    if (!auth?.token) return;
 
-    const socket = new WebSocket(wsUrl);
-    socketRef.current = socket;
+    const ws = new WebSocket(
+      `${WS_URL}/?token=${encodeURIComponent(auth.token)}`
+    );
+    socketRef.current = ws;
 
-    socket.onopen = () => setConnected(true);
+    ws.onopen = () => setConnected(true);
+    ws.onclose = () => setConnected(false);
 
-    socket.onmessage = (event) => {
+    ws.onmessage = (event) => {
       try {
         const parsed = JSON.parse(event.data);
-
         if (parsed?.type === "bedrock_reply") {
-          if (parsed.channel === "debug") {
-            appendDebug(parsed.reply);
-            return;
-          }
-
-          if (parsed.channel === "chat") {
-            appendMessage({
-              role: "bot",
-              content: parsed.reply,
-              markdown: true,
-            });
-            return;
-          }
+          appendMessage({
+            role: "bot",
+            content: parsed.reply,
+            markdown: true,
+          });
+          return;
         }
-      } catch {
-        // fallthrough
-      }
-
+      } catch {}
       appendMessage({
         role: "system",
         content: event.data,
@@ -126,49 +199,33 @@ function App() {
       });
     };
 
-    socket.onclose = () => setConnected(false);
-    socket.onerror = (err) => console.error("WebSocket error:", err);
+    return () => ws.close();
+  }, [auth]);
 
-    return () => socket.close();
-  }, []);
-
-  /* =========================
-     Send / Upload
-     ========================= */
-  const sendMessage = () => {
-    if (!socketRef.current || !connected) return;
-
-    const text = input.trim();
-    if (!text) return;
+  /* -------------------------
+     Send message
+     ------------------------- */
+  function sendMessage() {
+    if (!socketRef.current || !connected || !input.trim()) return;
 
     socketRef.current.send(
-      JSON.stringify({ action: "send_message", body: text })
+      JSON.stringify({ action: "send_message", body: input })
     );
 
-    appendMessage({
-      role: "user",
-      content: text,
-      markdown: false,
-    });
-
+    appendMessage({ role: "user", content: input, markdown: false });
     setInput("");
-  };
+  }
 
-  const sendOauthRequest = async () => {
-    window.location.href = "https://api.rexdorchester.com/oauth/start";
-  };
-
-
-  const uploadFile = async (file: File) => {
+  /* -------------------------
+     Upload file
+     ------------------------- */
+  async function uploadFile(file: File) {
     if (!socketRef.current || !connected) return;
 
-    const base64 = await new Promise<string>((resolve, reject) => {
+    const base64 = await new Promise<string>((resolve) => {
       const reader = new FileReader();
-      reader.onload = () => {
-        const [, data] = (reader.result as string).split(",");
-        resolve(data);
-      };
-      reader.onerror = () => reject(reader.error);
+      reader.onload = () =>
+        resolve((reader.result as string).split(",")[1]);
       reader.readAsDataURL(file);
     });
 
@@ -186,112 +243,69 @@ function App() {
       content: `Uploaded: ${file.name}`,
       markdown: false,
     });
-  };
+  }
 
-  /* =========================
-     Auto-scroll
-     ========================= */
-  useEffect(() => {
-    virtuosoRef.current?.scrollToIndex({
-      index: messages.length - 1,
-      align: "end",
-      behavior: "smooth",
-    });
-  }, [messages.length]);
+  /* -------------------------
+     Gate by auth
+     ------------------------- */
+  if (!auth) {
+    return <AuthPanel onAuth={(token) => setAuth({ token })} />;
+  }
 
   return (
-<div className="futuristic-bg flex min-h-screen w-full">
-        {/* Chat column */}
-      <div className="flex flex-1 items-center justify-center">
-        <section className="card futuristic-card w-full max-w-4xl h-[85vh] flex flex-col">
-          {/* Header */}
-          <div className="flex items-center justify-between mb-2">
-            <h1 className="glow text-center flex-1">Rexford Dorchester's Admin Assistant</h1>
-            <button
-              onClick={() => setDebugOpen((v) => !v)}
-              className="text-xs px-2 py-1 rounded border border-gray-400 text-gray-500 hover:text-gray-800 hover:border-gray-600 transition"
-            >
-              Debug
-            </button>
-            <button
-              onClick={() => sendOauthRequest()}
-              className="text-xs px-2 py-1 rounded border border-gray-400 text-gray-500 hover:text-gray-800 hover:border-gray-600 transition"
-            >
-              Authenticate
-            </button>
-          </div>
+    <div className="flex flex-col h-screen bg-slate-50">
+      {/* Header */}
+      <header className="h-14 bg-white border-b px-4 flex items-center">
+        <span className="font-bold">
+          {connected ? "Connected" : "Connecting…"}
+        </span>
+      </header>
 
-          {/* Chat */}
-          <div className="flex-1 overflow-hidden border rounded">
-            <Virtuoso
-              ref={virtuosoRef}
-              data={messages}
-              itemContent={(_, msg) => <ChatMessage msg={msg} />}
-            />
-          </div>
+      {/* Chat */}
+      <main className="flex-1 overflow-hidden">
+        <Virtuoso
+          ref={virtuosoRef}
+          data={messages}
+          itemContent={(_, msg) => <ChatMessage msg={msg} />}
+        />
+      </main>
 
-          {/* Input */}
-          <div className="flex mt-2 gap-2">
-            <input
-              className="input flex-1"
-              type="text"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && sendMessage()}
-              placeholder={connected ? "Type your message…" : "Not connected"}
-              disabled={!connected}
-            />
+      {/* Input */}
+      <footer className="border-t bg-white p-2 flex gap-2">
+        <button
+          onClick={() => fileInputRef.current?.click()}
+          disabled={!connected}
+        >
+          <Paperclip />
+        </button>
 
-            <button className="btn" onClick={sendMessage} disabled={!connected}>
-              Send
-            </button>
+        <input
+          className="flex-1 border rounded px-3"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") sendMessage();
+          }}
+          disabled={!connected}
+        />
 
-            <input
-              ref={fileInputRef}
-              type="file"
-              hidden
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                await uploadFile(file);
-                e.target.value = "";
-              }}
-            />
+        <button onClick={sendMessage} disabled={!connected}>
+          <Send />
+        </button>
+      </footer>
 
-            <button
-              className="btn"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={!connected}
-            >
-              Upload
-            </button>
-          </div>
-        </section>
-      </div>
-
-      {/* Debug pane */}
-      {debugOpen && (
-        <aside className="w-[40%] max-w-[600px] border-l bg-black text-green-400 text-xs flex flex-col">
-          <div className="px-3 py-2 border-b flex justify-between items-center">
-            <span className="font-mono">Debug</span>
-            <button onClick={() => setDebugOpen(false)}>×</button>
-          </div>
-
-          <div className="flex-1 overflow-auto p-2 font-mono whitespace-pre-wrap">
-            {debugMessages.map((m, i) => (
-              <div key={i} className="mb-2">
-                {m}
-              </div>
-            ))}
-          </div>
-        </aside>
-      )}
+      <input
+        ref={fileInputRef}
+        type="file"
+        hidden
+        onChange={(e) => {
+          if (e.target.files?.[0]) uploadFile(e.target.files[0]);
+          e.target.value = "";
+        }}
+      />
     </div>
   );
 }
 
-/* =========================
-   Mount
-   ========================= */
 createRoot(document.getElementById("app")!).render(<App />);
 export default App;

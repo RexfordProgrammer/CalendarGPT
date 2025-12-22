@@ -7,7 +7,7 @@ Start-Process powershell -ArgumentList @(
     "-Command",
     @"
     Remove-Item .aws-sam -r
-    sam build --template-file plates/callstorm-oauth.yaml
-    sam deploy --stack-name callstorm-oauth --resolve-s3 --template-file .aws-sam/build/template.yaml --capabilities CAPABILITY_NAMED_IAM
+    sam build --template-file plates/callstorm-auth.yaml
+    sam deploy --stack-name callstorm-auth --resolve-s3 --template-file .aws-sam/build/template.yaml --capabilities CAPABILITY_NAMED_IAM
 "@
 )

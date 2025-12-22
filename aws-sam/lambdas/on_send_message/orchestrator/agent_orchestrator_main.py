@@ -26,7 +26,7 @@ bedrock = boto3.client(
 
 MAX_TURNS = int(os.getenv("MAX_TURNS", "4"))
 
-def call_orchestrator(connection_id: str, apigw, debug = True) -> None:
+def call_orchestrator(connection_id: str, apigw, debug = True, user_id = None) -> None:
     """Entry point called from Lambda — orchestrates one round using only transcript memory."""
     emitter = Emitter(apigw, connection_id,debug)
     history: List[Message] = build_history_messages(connection_id)

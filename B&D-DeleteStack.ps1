@@ -12,7 +12,8 @@ Start-Process powershell -ArgumentList @(
     aws cloudformation delete-stack --stack-name callstorm-roles
     aws cloudformation delete-stack --stack-name callstorm-lambdas-stable
     aws cloudformation delete-stack --stack-name callstorm-lambdas-dev
-    aws cloudformation delete-stack --stack-name callstorm-oauth
+    aws cloudformation delete-stack --stack-name callstorm-auth
+
 
 "@
 )
