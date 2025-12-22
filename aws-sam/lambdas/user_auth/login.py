@@ -16,7 +16,10 @@ def get_jwt_secret():
     if _cached_secret:
         return _cached_secret
 
-    secret_name = os.environ["JWT_SECRET_NAME"]
+    secret_name = os.environ.get("JWT_SECRET_NAME")
+    if not secret_name:
+        print("JWT_SECRET_NAME not configured")
+        return {"statusCode": 500}
     resp = secrets.get_secret_value(SecretId=secret_name)
     _cached_secret = resp["SecretString"]
     return _cached_secret

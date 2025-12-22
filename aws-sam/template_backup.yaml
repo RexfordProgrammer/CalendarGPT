@@ -198,6 +198,11 @@ Resources:
       CodeUri: lambdas/on_connect
       Handler: lambda_function.lambda_handler
       Role: !GetAtt CallstormLambdaRole.Arn
+      Environment:
+        Variables:
+          JWT_SECRET_NAME: !Ref JwtSigningSecretName
+          WS_CONNECTIONS_TABLE: callstorm-ws-connections-prod
+
 
   OnDisconnectFunction:
     Type: AWS::Serverless::Function

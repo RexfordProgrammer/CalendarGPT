@@ -2,14 +2,12 @@
 
 $FrontendFolder = Join-Path $PSScriptRoot 'frontend'
 $env:VITE_WS_URL = "wss://ws.rexdorchester.com"
-npm run build
-
 Set-Location -Path $FrontendFolder
-
+npm run build
 # Find the right name using 
 $ErrorActionPreference = "Stop"
 
-$BucketName = "rexdorchester.com"
+$BucketName = "www.rexdorchester.com"
 $BuildDir = Join-Path $FrontendFolder "dist"
 
 Write-Host " Deploying contents of $BuildDir to s3://$BucketName"

@@ -1,7 +1,8 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  Callstorm DEV stack — on_send_message only, sane IAM, integration included.
+  Callstorm DEV stack — on_send_message only.
+  Clean SAM + explicit WebSocket integration.
 
 Globals:
   Function:
@@ -12,7 +13,7 @@ Globals:
 Resources:
 
   ############################
-  # IAM — DEV ROLE (SANE)
+  # IAM — DEV ROLE
   ############################
   OnSendMessageDevRole:
     Type: AWS::IAM::Role
@@ -25,6 +26,7 @@ Resources:
             Principal:
               Service: lambda.amazonaws.com
             Action: sts:AssumeRole
+
       Policies:
         - PolicyName: logs
           PolicyDocument:
@@ -36,13 +38,13 @@ Resources:
                   - logs:CreateLogStream
                   - logs:PutLogEvents
                 Resource: "*"
+
         - PolicyName: s3-rw
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
               - Effect: Allow
-                Action:
-                  - s3:ListAllMyBuckets
+                Action: s3:ListAllMyBuckets
                 Resource: "*"
               - Effect: Allow
                 Action:
@@ -53,6 +55,7 @@ Resources:
                 Resource:
                   - arn:aws:s3:::*
                   - arn:aws:s3:::*/*
+
         - PolicyName: websocket-emit
           PolicyDocument:
             Version: "2012-10-17"
@@ -60,16 +63,16 @@ Resources:
               - Effect: Allow
                 Action:
                   - execute-api:ManageConnections
-                  - execute-api:Invoke
                 Resource: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:*
-        - PolicyName: secretsmngrt
+
+        - PolicyName: secrets
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
               - Effect: Allow
-                Action:
-                  - secretsmanager:GetSecretValue
+                Action: secretsmanager:GetSecretValue
                 Resource: arn:aws:secretsmanager:*:*:secret:google/oauth/client*
+
         - PolicyName: dynamodb
           PolicyDocument:
             Version: "2012-10-17"
@@ -80,9 +83,7 @@ Resources:
                   - dynamodb:PutItem
                   - dynamodb:UpdateItem
                   - dynamodb:Query
-                Resource:
-                  - !ImportValue Callstorm-MessagesTableArn
-                  - !ImportValue Callstorm-UserInfoTableArn
+                Resource: "*"
 
         - PolicyName: bedrock
           PolicyDocument:
@@ -96,7 +97,7 @@ Resources:
 
 
   ############################
-  # Lambda
+  # Lambda — on_send_message
   ############################
   OnSendMessageFunction:
     Type: AWS::Serverless::Function
@@ -108,20 +109,20 @@ Resources:
       Environment:
         Variables:
           OAUTH_SERVER_SECRET: google/oauth/client
+          WS_CONNECTIONS_TABLE: callstorm-ws-connections-prod
 
 
   ############################
-  # Lambda Permission (API GW → Lambda)
+  # Lambda Permission (WebSocket API → Lambda)
   ############################
   OnSendMessagePermission:
     Type: AWS::Lambda::Permission
+    DependsOn: OnSendMessageFunction
     Properties:
       Action: lambda:InvokeFunction
       FunctionName: !Ref OnSendMessageFunction
       Principal: apigateway.amazonaws.com
-      SourceArn: !Sub
-        - arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiId}/*/*
-        - ApiId: !ImportValue Callstorm-WebSocketApiId
+      SourceArn: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:*
 
 
   ############################
@@ -129,6 +130,7 @@ Resources:
   ############################
   SendMessageIntegration:
     Type: AWS::ApiGatewayV2::Integration
+    DependsOn: OnSendMessageFunction
     Properties:
       ApiId: !ImportValue Callstorm-WebSocketApiId
       IntegrationType: AWS_PROXY

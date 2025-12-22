@@ -1,4 +1,4 @@
-AWSTemplateFormatVersion: '2010-09-09'
+AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: >
   Callstorm APP stack — Lambdas, permissions, integrations, routes.
@@ -15,7 +15,29 @@ Parameters:
     Type: String
     Default: prod
 
+  JwtSigningSecretName:
+    Type: String
+    Default: JWT_SIGNING_SECRET
+    Description: Secrets Manager secret name used to sign JWTs
+
 Resources:
+
+  ############################
+  # DynamoDB — WebSocket Connections
+  ############################
+  WebSocketConnectionsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub callstorm-ws-connections-${StageName}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: connection_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: connection_id
+          KeyType: HASH
+      SSESpecification:
+        SSEEnabled: true
 
   ############################
   # IAM — Base Managed Policy
@@ -23,7 +45,7 @@ Resources:
   BaseLambdaExecutionPolicy:
     Type: AWS::IAM::ManagedPolicy
     Properties:
-      ManagedPolicyName: callstorm-lambda-base-app
+      ManagedPolicyName: !Sub callstorm-lambda-base-app-${AWS::StackName}
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -35,14 +57,14 @@ Resources:
               - logs:PutLogEvents
             Resource: "*"
 
-          # WebSocket management API (reliable permissions)
+          # WebSocket management API
           - Effect: Allow
             Action:
               - execute-api:ManageConnections
               - execute-api:Invoke
             Resource: "*"
 
-          # WebSocket connection identity table
+          # DynamoDB — WS connections table
           - Effect: Allow
             Action:
               - dynamodb:PutItem
@@ -50,7 +72,11 @@ Resources:
               - dynamodb:DeleteItem
             Resource: !GetAtt WebSocketConnectionsTable.Arn
 
-
+          # JWT signing secret (Secrets Manager)
+          - Effect: Allow
+            Action:
+              - secretsmanager:GetSecretValue
+            Resource: !Sub arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${JwtSigningSecretName}*
 
   ############################
   # IAM — Role used by stable Lambdas
@@ -58,7 +84,7 @@ Resources:
   CallstormAppLambdaRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: callstorm-lambda-role-app
+      RoleName: !Sub callstorm-lambda-role-app-${AWS::StackName}
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -83,7 +109,6 @@ Resources:
                   - !ImportValue Callstorm-MessagesTableArn
                   - !ImportValue Callstorm-UserInfoTableArn
 
-
   ############################
   # Lambda Functions (stable set)
   ############################
@@ -97,6 +122,8 @@ Resources:
       Environment:
         Variables:
           STAGE: !Ref StageName
+          JWT_SECRET_NAME: !Ref JwtSigningSecretName
+          WS_CONNECTIONS_TABLE: !Ref WebSocketConnectionsTable
 
   OnDisconnectFunction:
     Type: AWS::Serverless::Function
@@ -108,6 +135,7 @@ Resources:
       Environment:
         Variables:
           STAGE: !Ref StageName
+          WS_CONNECTIONS_TABLE: !Ref WebSocketConnectionsTable
 
   OnDefaultFunction:
     Type: AWS::Serverless::Function
@@ -119,7 +147,7 @@ Resources:
       Environment:
         Variables:
           STAGE: !Ref StageName
-
+          WS_CONNECTIONS_TABLE: !Ref WebSocketConnectionsTable
 
   ############################
   # Lambda Permissions (API Gateway -> Lambda)
@@ -208,24 +236,11 @@ Resources:
       RouteKey: $default
       Target: !Sub integrations/${DefaultIntegration}
 
-  ############################
-  # DynamoDB — WebSocket Connections
-  ############################
-  WebSocketConnectionsTable:
-    Type: AWS::DynamoDB::Table
-    Properties:
-      TableName: !Sub callstorm-ws-connections-${StageName}
-      BillingMode: PAY_PER_REQUEST
-      AttributeDefinitions:
-        - AttributeName: connection_id
-          AttributeType: S
-      KeySchema:
-        - AttributeName: connection_id
-          KeyType: HASH
-      SSESpecification:
-        SSEEnabled: true
-
 Outputs:
   AppLambdaRoleArn:
     Description: Role ARN used by stable app Lambdas
     Value: !GetAtt CallstormAppLambdaRole.Arn
+
+  WebSocketConnectionsTableName:
+    Description: DynamoDB table storing WebSocket connection_id -> identity mapping
+    Value: !Ref WebSocketConnectionsTable

@@ -1,161 +1,97 @@
-"""This file manages emmissions to API"""
 import json
-from typing import Any, Literal
-import boto3
+import logging
+from typing import Any
 from pydantic import BaseModel
 
-#TODO: please for the love of god refactor this and make it such that not so much junk is needed here. Horrible.
+# Configure logger
+logger = logging.getLogger(__name__)
 
-_MAX_FRAME_BYTES = 28_000
-DEBUG = True
-def _safe_json(obj: Any) -> str:
-    """Safely serialize an object to a JSON string."""
-    try:
-        if isinstance(obj, BaseModel):
-            return obj.model_dump_json(exclude_none=True)
-        return json.dumps(obj, ensure_ascii=False, default=str)
-    except Exception: #pylint: disable=broad-exception-caught
-        return str(obj)
-
-
-class WebSocketPayload(BaseModel):
-    """Model for the data sent over the WebSocket."""
-    type: Literal["bedrock_reply"]
-    channel: Literal["chat","debug"]
-    reply: str
+# Constants
+MAX_FRAME_BYTES = 28_000  # API Gateway limit is 32KB, keep safety buffer
 
 class Emitter:
-    """Handles sending messages to the connected client via API Gateway WebSocket."""
+    """
+    Streamlined WebSocket emitter.
+    Separates user-facing 'chat' messages from developer-facing 'debug' logs.
+    """
 
-    def __init__(self, apigw: boto3.client, connection_id: str, debug: bool = True):
-        self.debug = debug
-        self.connection_id = connection_id
-        if apigw is None:
-            raise ValueError("API Gateway client (apigw)"
-                             "must be provided in a non-local environment.")
+    def __init__(self, apigw: Any, connection_id: str, debug: bool = True):
         self.apigw = apigw
+        self.connection_id = connection_id
+        self.debug_mode = debug
 
-    def _to_text(self, data: Any) -> str:
-        """Extract a readable string from any shape (Pydantic model, dict, list, etc.)."""
-        if data is None:
-            return ""
-        if isinstance(data, str):
-            return data
-        if isinstance(data, BaseModel):
-            data = data.model_dump()
-        if isinstance(data, dict):
-            for key in ("reply", "text", "message", "output"):
-                val = data.get(key)
-                if isinstance(val, str):
-                    return val
-            if isinstance(data.get("content"), list):
-                parts = []
-                for c in data["content"]:
-                    if isinstance(c, str):
-                        parts.append(c)
-                    elif isinstance(c, dict):
-                        parts.append(c.get("text") or _safe_json(c))
-                return " ".join(p for p in parts if p)
-            return _safe_json(data)
+        if not self.apigw and self.connection_id:
+             raise ValueError("API Gateway client required for remote connections.")
 
-        if isinstance(data, (list, tuple)):
-            return " ".join(self._to_text(i) for i in data)
+    def emit(self, content: Any) -> bool:
+        """Sends a message to the MAIN chat window."""
+        text = self._serialize(content)
+        # This type triggers the chat bubble in frontend
+        return self._send_in_chunks(text, msg_type="bedrock_reply")
 
-        return str(data)
+    def debug_emit(self, label: str, data: Any) -> None:
+        """Sends data to the DEBUG pane only (ignored by chat window)."""
+        if not self.debug_mode:
+            return
 
-    def _send_remote(self, payload: WebSocketPayload) -> bool:
-        """Sends payload to the deployed API Gateway WebSocket."""
-        data_bytes = payload.model_dump_json(exclude_none=True).encode("utf-8")
+        text = f"{label}:\n{self._serialize(data)}"
+        # This type is IGNORED by the chat window logic
+        self._send_in_chunks(text, msg_type="debug_log")
+
+    # ==========================================================
+    # INTERNAL HELPERS
+    # ==========================================================
+
+    def _send_in_chunks(self, text: str, msg_type: str) -> bool:
+        """Splits large text into frames and sends them over WebSocket."""
+        encoded = text.encode("utf-8")
+        total_len = len(encoded)
+        
+        # If small enough, send in one go
+        if total_len <= MAX_FRAME_BYTES:
+            return self._post_to_socket({
+                "type": msg_type,
+                "reply": text
+            })
+
+        # Chunking Logic
+        success = True
+        total_chunks = (total_len + MAX_FRAME_BYTES - 1) // MAX_FRAME_BYTES
+        
+        for idx in range(total_chunks):
+            start = idx * MAX_FRAME_BYTES
+            end = min(start + MAX_FRAME_BYTES, total_len)
+            chunk_str = encoded[start:end].decode("utf-8", errors="ignore")
+            
+            payload = {
+                "type": msg_type,
+                "reply": f"[{idx + 1}/{total_chunks}] {chunk_str}"
+            }
+            if not self._post_to_socket(payload):
+                success = False
+
+        return success
+
+    def _post_to_socket(self, data: dict) -> bool:
+        """Raw Boto3 call."""
         try:
             self.apigw.post_to_connection(
                 ConnectionId=self.connection_id,
-                Data=data_bytes,
+                Data=json.dumps(data).encode("utf-8")
             )
             return True
-        except Exception as e: #pylint: disable=broad-exception-caught
-            if DEBUG:
-                print(f"Remote emit failed (Connection ID: {self.connection_id}): {e}")
+        except Exception as e:
+            if self.debug_mode:
+                logger.error(f"WebSocket Emit Failed: {e}")
             return False
 
-    # --- shared send (internal) ---
-    def _send_payload(self, payload: WebSocketPayload) -> bool:
-        """Send payload via API GW, logging the action."""
-        return self._send_remote(payload)
-
-    # ==========================================================
-    # NORMAL EMIT (user-facing, NO persistence)
-    # ==========================================================
-    def emit(self, text: Any) -> bool:
-        """Emit user-facing text to the WebSocket."""
+    def _serialize(self, obj: Any) -> str:
+        """Cleanly converts Pydantic models, dicts, or strings to text."""
+        if isinstance(obj, str):
+            return obj
+        if isinstance(obj, BaseModel):
+            return obj.model_dump_json(exclude_none=True)
         try:
-            text_str = self._to_text(text).strip()
-        except Exception as e: #pylint: disable=broad-exception-caught
-            if DEBUG:
-                print(f" Failed to coerce text: {e}, payload type={type(text)}")
-            return False
-
-        if not text_str:
-            return False
-        if DEBUG:
-            print(f"[EMIT RAW TEXT - chars]\n{text_str}\n")
-
-        reply_bytes = text_str.encode("utf-8")
-        chunks = []
-        # Handle large messages by splitting into chunks
-        if len(reply_bytes) > _MAX_FRAME_BYTES:
-            start = 0
-            idx = 1
-            total = (len(reply_bytes) + _MAX_FRAME_BYTES - 1) // _MAX_FRAME_BYTES
-            while start < len(reply_bytes):
-                end = min(start + _MAX_FRAME_BYTES, len(reply_bytes))
-                chunk_text = reply_bytes[start:end].decode("utf-8", errors="ignore")
-                # FIX APPLIED HERE for chunked message:
-                chunks.append(
-                    WebSocketPayload(type="bedrock_reply",channel="chat", reply=f"[{idx}/{total}] {chunk_text}")
-                )
-                start = end
-                idx += 1
-        else:
-            # FIX APPLIED HERE for single message:
-            chunks.append(WebSocketPayload(type="bedrock_reply",channel="chat", reply=text_str))
-
-        ok_all = True
-        for payload in chunks:
-            sent = self._send_payload(payload)
-            ok_all = ok_all and sent
-        return ok_all
-
-    # ==========================================================
-    # DEBUG EMIT (identical WS shape, no DB save)
-    # ==========================================================
-    def debug_emit(self, label: str, data: Any) -> None:
-        """Emit debug info to the chat."""
-        if not self.debug:
-            return
-        try:
-            serialized_data = json.dumps(data, indent=2, default=str)
-            text = f" {label}:\n" + serialized_data
-        except Exception: #pylint: disable=broad-exception-caught
-            text = f" {label}:\n" + str(data)
-
-        if DEBUG:
-            print(f"\n Log: {text}\n")
-        reply_bytes = text.encode("utf-8")
-        chunks = []
-        if len(reply_bytes) > _MAX_FRAME_BYTES:
-            start = 0
-            idx = 1
-            total = (len(reply_bytes) + _MAX_FRAME_BYTES - 1) // _MAX_FRAME_BYTES
-            while start < len(reply_bytes):
-                end = min(start + _MAX_FRAME_BYTES, len(reply_bytes))
-                chunk_text = reply_bytes[start:end].decode("utf-8", errors="ignore")
-                chunks.append(
-                    WebSocketPayload(type="bedrock_reply",channel="debug", reply=f"[{idx}/{total}] {chunk_text}")
-                )
-                start = end
-                idx += 1
-        else:
-            chunks.append(WebSocketPayload(type="bedrock_reply",channel="debug", reply=text))
-
-        for payload in chunks:
-            self._send_payload(payload)
+            return json.dumps(obj, default=str, indent=2, ensure_ascii=False)
+        except Exception:
+            return str(obj)
