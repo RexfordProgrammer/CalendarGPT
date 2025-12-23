@@ -49,14 +49,12 @@ def handle(
     connection_id: str,
     tool_input: Dict[str, Any],
     tool_use_id: str,
+    user_id,
 ) -> ToolResultContentBlock:
     try:
         lifedomain = tool_input["lifeDomain"]
 
-        # Identity is NOT editable by the LLM
-        username = "rex"
-
-        values = get_life_domain(username, lifedomain)
+        values = get_life_domain(user_id, lifedomain)
 
         return ToolResultContentBlock(
             toolResult=ToolResult(
@@ -64,7 +62,7 @@ def handle(
                 content=[
                     JsonContent(
                         datajson={
-                            "username": username,
+                            "username": user_id,
                             "lifeDomain": lifedomain,
                             "items": values,
                         }

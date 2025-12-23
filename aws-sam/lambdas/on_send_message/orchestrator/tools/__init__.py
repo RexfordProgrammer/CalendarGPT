@@ -41,7 +41,7 @@ def tool_specs() -> List[FullToolSpec]:
 
 def dispatch(name: str, connection_id: str,
              #TODO: Remove bedrock arg
-             tool_input: dict, tool_use_id: str, bedrock,debug = True) -> ToolResultContentBlock:
+             tool_input: dict, tool_use_id: str, bedrock,debug = True, user_id = "rex") -> ToolResultContentBlock:
     """
     Dispatch a tool by its exact name, execute it, and optionally summarize the result.
     Always returns a ToolResultContentBlock.
@@ -58,7 +58,8 @@ def dispatch(name: str, connection_id: str,
     original_tool_result_block: ToolResultContentBlock = executed_tool.handle(
         connection_id,
         tool_input,
-        tool_use_id
+        tool_use_id, 
+        user_id
     )
     if debug:
         print ("\n[No summary]", original_tool_result_block.toolResult.content)

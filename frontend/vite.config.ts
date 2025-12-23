@@ -10,6 +10,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         chatbot: resolve(__dirname, "index.html"),
+        privacy: resolve(__dirname, "privacy.html"),
       },
     },
   },

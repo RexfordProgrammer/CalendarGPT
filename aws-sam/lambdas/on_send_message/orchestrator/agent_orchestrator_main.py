@@ -71,7 +71,7 @@ def call_orchestrator(connection_id: str, apigw, debug = True, user_id = None) -
         if tool_uses:
             with ThreadPoolExecutor(max_workers=10) as executor:
                 futures = [
-                    executor.submit(dispatch,tu.name,connection_id,tu.input,tu.toolUseId,bedrock,debug)
+                    executor.submit(dispatch,tu.name,connection_id,tu.input,tu.toolUseId,bedrock,debug, user_id)
                     for tu in tool_uses
                 ]
                 

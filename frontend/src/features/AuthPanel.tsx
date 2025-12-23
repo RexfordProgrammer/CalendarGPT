@@ -56,8 +56,8 @@ export function AuthPanel({ onAuth }: { onAuth: (token: string) => void }) {
             {mode === "login" ? "Welcome Back" : "Create Account"}
           </h2>
           <p className="text-white/50 text-sm mt-2">
-            {mode === "login" 
-              ? "Enter your details to access REX AI" 
+            {mode === "login"
+              ? "Enter your details to access REX AI"
               : "Join the next generation of AI chat"}
           </p>
         </div>
@@ -65,7 +65,10 @@ export function AuthPanel({ onAuth }: { onAuth: (token: string) => void }) {
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* Username Input */}
           <div className="relative">
-            <User className="absolute left-3 top-1/2 -translate-y-1/2 text-white/30" size={18} />
+            <User
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-white/30"
+              size={18}
+            />
             <input
               required
               className="custom-input w-full pl-10"
@@ -77,7 +80,10 @@ export function AuthPanel({ onAuth }: { onAuth: (token: string) => void }) {
 
           {/* Password Input */}
           <div className="relative">
-            <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-white/30" size={18} />
+            <Lock
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-white/30"
+              size={18}
+            />
             <input
               required
               type="password"
@@ -104,7 +110,10 @@ export function AuthPanel({ onAuth }: { onAuth: (token: string) => void }) {
             ) : (
               <>
                 {mode === "login" ? "Sign In" : "Register"}
-                <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform" />
+                <ArrowRight
+                  size={18}
+                  className="group-hover:translate-x-1 transition-transform"
+                />
               </>
             )}
           </button>
@@ -120,6 +129,13 @@ export function AuthPanel({ onAuth }: { onAuth: (token: string) => void }) {
               ? "Don't have an account? Sign up"
               : "Already a member? Log in"}
           </button>
+          &nbsp;&nbsp;
+          <a
+            href="/privacy.html"
+            className="text-[10px] uppercase tracking-widest text-white/40 hover:text-purple-400 transition"
+          >
+            Privacy Policy
+          </a>
         </div>
       </div>
     </div>

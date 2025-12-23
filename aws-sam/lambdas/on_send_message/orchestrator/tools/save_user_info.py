@@ -49,12 +49,13 @@ def handle(
     connection_id: str,
     tool_input: Dict[str, Any],
     tool_use_id: str,
+    user_id,
 ) -> ToolResultContentBlock:
     try:
         lifedomain = tool_input["lifeDomain"]
         information = tool_input["information"]
 
-        append_to_life_domain("rex", lifedomain, information)
+        append_to_life_domain(user_id, lifedomain, information)
 
         return ToolResultContentBlock(
             toolResult=ToolResult(

@@ -65,6 +65,7 @@ def handle(
     connection_id: str,
     tool_input: Dict[str, Any],
     tool_use_id: str,
+    user_id,
 ) -> ToolResultContentBlock:
     """
     Create a Google Calendar event and ALWAYS return ToolResultContentBlock
@@ -96,7 +97,7 @@ def handle(
             tzinfo=ZoneInfo("America/New_York"),
         )
 
-        service = get_calendar_service("rex")
+        service = get_calendar_service(user_id)
 
         create_calendar_event(
             service,

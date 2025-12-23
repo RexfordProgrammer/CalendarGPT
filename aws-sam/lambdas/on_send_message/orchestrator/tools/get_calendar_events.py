@@ -159,6 +159,7 @@ def handle(
     connection_id: str,
     tool_input: Dict[str, Any],
     tool_use_id: str,
+    user_id,
 ) -> ToolResultContentBlock:
     """
     Retrieve Google Calendar events for a single authoritative time range.
@@ -181,7 +182,7 @@ def handle(
         end_dt = end_dt.replace(tzinfo=ZoneInfo("America/New_York"))
 
     # ---- Fetch events ----
-    service = get_calendar_service("rex")
+    service = get_calendar_service(user_id)
 
     raw_events = get_calendar_events(
         service=service,
