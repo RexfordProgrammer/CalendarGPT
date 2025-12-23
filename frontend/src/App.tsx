@@ -1,25 +1,52 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Virtuoso } from "react-virtuoso";
-import { Send, Paperclip, Zap, Loader2, Terminal } from "lucide-react";
+import { Send, Paperclip, Zap, Loader2, Terminal, Calendar } from "lucide-react";
 
 import { AuthPanel } from "./features/AuthPanel";
 import { ChatMessage } from "./features/Chat";
 import { DebugPane } from "./features/DebugPane";
 
 const WS_URL = import.meta.env.VITE_WS_URL;
+const AUTH_STORAGE_KEY = "rex_auth_token";
 
 export default function App() {
-  const [auth, setAuth] = useState<{ token: string } | null>(null);
+  /* -------------------------
+      State & Persistence
+     ------------------------- */
+  // Lazy initializer: Checks localStorage on initial load
+  const [auth, setAuth] = useState<{ token: string } | null>(() => {
+    const savedToken = localStorage.getItem(AUTH_STORAGE_KEY);
+    return savedToken ? { token: savedToken } : null;
+  });
+  const startCalendarAuth = () => {
+    window.location.href = "https://api.rexdorchester.com/oauth/start";
+  };
+
   const [messages, setMessages] = useState<any[]>([]);
   const [input, setInput] = useState("");
   const [connected, setConnected] = useState(false);
-
-  // Debug State
   const [logs, setLogs] = useState<string[]>([]);
   const [showDebug, setShowDebug] = useState(false);
 
   const socketRef = useRef<WebSocket | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  /* -------------------------
+      Auth Helpers
+     ------------------------- */
+  const handleLogin = (token: string) => {
+    localStorage.setItem(AUTH_STORAGE_KEY, token);
+    setAuth({ token });
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem(AUTH_STORAGE_KEY);
+    setAuth(null);
+    setMessages([]); // Clear chat history on logout
+    if (socketRef.current) {
+      socketRef.current.close();
+    }
+  };
 
   /* -------------------------
       Logger Helper
@@ -45,26 +72,28 @@ export default function App() {
       addLog("SYS", "WebSocket Connection Established");
     };
 
-    ws.onclose = () => {
-      setConnected(false);
-      addLog("SYS", "WebSocket Connection Closed");
+    ws.onmessage = (event) => {
+      addLog("IN", event.data);
+      try {
+        const data = JSON.parse(event.data);
+        if (data.type === "bedrock_reply") {
+          appendMessage("bot", data.reply, true);
+        }
+      } catch (e) {
+        // Ignore non-JSON
+      }
     };
 
-    // Inside App.tsx (inside ws.onmessage)
-ws.onmessage = (event) => {
-  addLog("IN", event.data); // Debug pane sees everything
+    ws.onclose = (event) => {
+      setConnected(false);
+      addLog("SYS", `WebSocket Connection Closed (Code: ${event.code})`);
+      
+      // If the token is invalid or expired, the backend likely closes with 4003
+      if (event.code === 4003) {
+        handleLogout();
+      }
+    };
 
-  try {
-    const data = JSON.parse(event.data);
-    // Strict check: Only "bedrock_reply" goes to chat
-    if (data.type === "bedrock_reply") {
-      appendMessage("bot", data.reply, true);
-    }
-  } catch (e) {
-    // Ignore non-JSON
-  }
-};
-    
     return () => ws.close();
   }, [auth]);
 
@@ -113,7 +142,7 @@ ws.onmessage = (event) => {
   if (!auth) {
     return (
       <div className="min-h-screen flex items-center justify-center p-4 bg-[#0b0d12]">
-        <AuthPanel onAuth={(token) => setAuth({ token })} />
+        <AuthPanel onAuth={handleLogin} />
       </div>
     );
   }
@@ -137,7 +166,7 @@ ws.onmessage = (event) => {
               REX AI
             </h1>
           </div>
-
+          
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-2 px-3 py-1 bg-white/5 rounded-full border border-white/10">
               <div
@@ -152,11 +181,21 @@ ws.onmessage = (event) => {
               </span>
             </div>
             <button
-              onClick={() => setAuth(null)}
+              onClick={startCalendarAuth}
+              className="flex items-center gap-2 px-3 py-1 bg-white/5 hover:bg-white/10 border border-white/10 rounded-full transition-all group"
+            >
+              <Calendar size={14} className="text-purple-400" />
+              <span className="text-[10px] font-bold uppercase tracking-widest text-white/50 group-hover:text-white/80">
+                Sync Calendar
+              </span>
+            </button>
+            <button
+              onClick={handleLogout}
               className="text-[10px] font-bold uppercase tracking-widest text-white/30 hover:text-red-400 transition-colors"
             >
               Logout
             </button>
+            
           </div>
         </header>
 
@@ -219,7 +258,7 @@ ws.onmessage = (event) => {
         © {new Date().getFullYear()} Rexford Dorchester
       </footer>
 
-      {/* Debug Controls - Hidden on Mobile (hidden), Flex on Desktop (md:flex) */}
+      {/* Debug Controls */}
       <button
         onClick={() => setShowDebug(!showDebug)}
         className="hidden md:flex fixed bottom-6 right-6 p-3 bg-white/5 border border-white/10 rounded-full hover:bg-white/10 transition-all z-50 text-white/50"
@@ -228,7 +267,6 @@ ws.onmessage = (event) => {
         <Terminal size={20} />
       </button>
 
-      {/* Debug Pane Logic - md:flex in its own component handles desktop visibility */}
       {showDebug && (
         <DebugPane
           logs={logs}
