@@ -119,7 +119,6 @@ class TextContentBlock(StringifyMixin, BaseModel):
 ToolResultContentType = Union[
     JsonContent,
     TextContentBlock,
-    Dict[str, Any],  # legacy / fallback
 ]
 
 
@@ -210,6 +209,14 @@ class Message(StringifyMixin, BaseModel):
     role: Literal["user", "assistant"]
     content: List[ContentBlock]
 
+    def remove_tool_use_blocks(self) -> None:
+        self.content = [
+            c for c in self.content
+            if not isinstance(c, ToolUseContentBlock)
+        ]
+        if len(self.content) < 1:
+            self.content = [TextContentBlock(text="Tool Called During Turn")]
+        
     def to_text(self) -> str:
         return "\n".join(str(block) for block in self.content)
 
@@ -242,22 +249,6 @@ class ConverseResponse(StringifyMixin, BaseModel):
             for block in self.message.content
             if isinstance(block, ToolUseContentBlock)
         ]
-    
-    def strip_tool_uses(self) -> ConverseResponse:
-        contentblocks:ContentBlock = []
-        for block in self.message.content:
-            if not isinstance(block, ToolUseContentBlock):
-                contentblocks.append(block)
-        
-        if len(contentblocks) < 1:
-            contentblocks.append(TextContentBlock(text="Tool was used in turn set"))
-        
-        m = Message(role='assistant', content=contentblocks)
-        otpt = Output(message=m)
-        converseresponse = ConverseResponse(stopReason=self.stopReason, output=otpt,usage=self.usage)
-        
-        return converseresponse
-
 
 # ==========================================================
 # Converse API request payload

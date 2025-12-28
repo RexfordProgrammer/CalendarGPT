@@ -1,5 +1,5 @@
 from typing import Dict, Any
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from ..pydantic_types.pydantic_models import (
@@ -22,7 +22,7 @@ from .gsuite_tools.gsuite_calendar_tools import create_calendar_event
 SPEC = FullToolSpec(
     toolSpec=ToolSpec(
         name="put_calendar_event",
-        description="Create a Google Calendar event",
+        description="Create or draft a Google Calendar event",
         inputSchema=ToolInputSchema(
             datajson={
                 "type": "object",
@@ -30,16 +30,31 @@ SPEC = FullToolSpec(
                     "username": {"type": "string"},
                     "title": {"type": "string"},
                     "summary": {"type": "string"},
+
                     "startyear": {"type": "integer"},
                     "startmonth": {"type": "integer"},
                     "startday": {"type": "integer"},
                     "starthour": {"type": "integer"},
                     "startminute": {"type": "integer"},
+
                     "endyear": {"type": "integer"},
                     "endmonth": {"type": "integer"},
                     "endday": {"type": "integer"},
                     "endhour": {"type": "integer"},
                     "endminute": {"type": "integer"},
+
+                    "duration_minutes": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1440,
+                        "description": "Used if end time is not provided (default: 30)"
+                    },
+                    "mode": {
+                        "type": "string",
+                        "enum": ["create", "draft"],
+                        "default": "create",
+                        "description": "draft = do not create event, just return normalized details"
+                    },
                 },
                 "required": [
                     "username",
@@ -68,9 +83,13 @@ def handle(
     user_id,
 ) -> ToolResultContentBlock:
     """
-    Create a Google Calendar event and ALWAYS return ToolResultContentBlock
+    Create or draft a Google Calendar event.
+    Always returns ToolResultContentBlock.
     """
     try:
+        # --------------------------
+        # Required fields
+        # --------------------------
         title = tool_input["title"]
         summary = tool_input["summary"]
 
@@ -78,25 +97,62 @@ def handle(
         startmonth = int(tool_input["startmonth"])
         startday = int(tool_input["startday"])
         starthour = int(tool_input["starthour"])
-
         startminute = int(tool_input.get("startminute", 0))
-        endyear = int(tool_input.get("endyear", startyear))
-        endmonth = int(tool_input.get("endmonth", startmonth))
-        endday = int(tool_input.get("endday", startday))
-        endhour = int(tool_input.get("endhour", starthour))
-        endminute = int(tool_input.get("endminute", startminute))
+
+        mode = tool_input.get("mode", "create")
+        duration_minutes = int(tool_input.get("duration_minutes", 30))
+
+        tz = ZoneInfo("America/New_York")
 
         start_dt = datetime(
-            startyear, startmonth, startday,
-            starthour, startminute,
-            tzinfo=ZoneInfo("America/New_York"),
-        )
-        end_dt = datetime(
-            endyear, endmonth, endday,
-            endhour, endminute,
-            tzinfo=ZoneInfo("America/New_York"),
+            startyear,
+            startmonth,
+            startday,
+            starthour,
+            startminute,
+            tzinfo=tz,
         )
 
+        # --------------------------
+        # End time resolution
+        # --------------------------
+        if "endyear" in tool_input:
+            end_dt = datetime(
+                int(tool_input.get("endyear", startyear)),
+                int(tool_input.get("endmonth", startmonth)),
+                int(tool_input.get("endday", startday)),
+                int(tool_input.get("endhour", starthour)),
+                int(tool_input.get("endminute", startminute)),
+                tzinfo=tz,
+            )
+        else:
+            end_dt = start_dt + timedelta(minutes=duration_minutes)
+
+        if end_dt <= start_dt:
+            raise ValueError("End time must be after start time")
+
+        # --------------------------
+        # Draft mode (no mutation)
+        # --------------------------
+        if mode == "draft":
+            result_text = (
+                "Calendar event draft (not created):\n"
+                f"Title: {title}\n"
+                f"Start: {start_dt.isoformat()}\n"
+                f"End: {end_dt.isoformat()}\n"
+                "Reply with confirmation if you'd like this added."
+            )
+
+            return ToolResultContentBlock(
+                toolResult=ToolResult(
+                    toolUseId=tool_use_id,
+                    content=[TextContentBlock(text=result_text)],
+                )
+            )
+
+        # --------------------------
+        # Create event
+        # --------------------------
         service = get_calendar_service(user_id)
 
         create_calendar_event(
@@ -109,7 +165,7 @@ def handle(
         )
 
         result_text = (
-            f"Calendar event created:\n"
+            "Calendar event created:\n"
             f"Title: {title}\n"
             f"Start: {start_dt.isoformat()}\n"
             f"End: {end_dt.isoformat()}"
@@ -128,7 +184,7 @@ def handle(
                 toolUseId=tool_use_id,
                 content=[
                     TextContentBlock(
-                        text=f"Calendar event creation failed: {e}"
+                        text=f"Calendar event failed: {e}"
                     )
                 ],
             )

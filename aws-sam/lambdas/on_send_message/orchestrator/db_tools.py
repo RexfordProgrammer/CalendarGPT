@@ -40,22 +40,23 @@ def save_assistant_message(connection_id: str, resp: ConverseResponse):
     assistant's Message, and saves it to the database.
     """
     assistant_message = resp.output.message
+    assistant_message
     append_message_entry_to_db(connection_id, assistant_message)
 
-def save_user_tool_results(connection_id: str, tool_result_blocks: ToolResultContentBlock) -> None:
-    """
-    Saves a user message containing one or more toolResult blocks.
-    The input is a list of raw tool result block dictionaries.
-    """
-    try:
-        content_blocks = [
-            ToolResultContentBlock.model_validate(block) 
-            for block in tool_result_blocks
-        ]
-        message = Message(role="user", content=content_blocks)
-        append_message_entry_to_db(connection_id, message)
-    except ValidationError as e:
-        print(f"Validation error saving tool results for {connection_id}: {e}")
+# def save_user_tool_results(connection_id: str, tool_result_blocks: ToolResultContentBlock) -> None:
+#     """
+#     Saves a user message containing one or more toolResult blocks.
+#     The input is a list of raw tool result block dictionaries.
+#     """
+#     try:
+#         content_blocks = [
+#             ToolResultContentBlock.model_validate(block) 
+#             for block in tool_result_blocks
+#         ]
+#         message = Message(role="user", content=content_blocks)
+#         append_message_entry_to_db(connection_id, message)
+#     except ValidationError as e:
+#         print(f"Validation error saving tool results for {connection_id}: {e}")
 
 def save_user_message(connection_id: str, raw_message: str):
     """Saves a user's text message to the database."""

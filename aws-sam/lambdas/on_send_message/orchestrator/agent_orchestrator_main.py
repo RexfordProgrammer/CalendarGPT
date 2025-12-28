@@ -8,11 +8,12 @@ import botocore
 
 #TODO ADD A PART WHERE THIS SHOOTS THE HISTROY TEXT AT THE FRONTED VIA A DIFFERENT EMITTER SO IT 
 # CAN BE VISIBLE only when wanted 
-from .db_tools import (build_history_messages, save_assistant_message, save_user_tool_results)
+from .db_tools import (build_history_messages, save_assistant_message, append_message_entry_to_db)
 
 from .pydantic_types.pydantic_models import (ConversePayload, ConverseResponse, Message,
                                              ToolUse,FullToolSpec, ToolConfig,
-                                                 ToolSpecsBundle, ToolResultContentBlock)
+                                                 ToolSpecsBundle,TextContentBlock,
+                                                 ToolResultContentBlock)
 from .tools import tool_specs, output_tool_specs, dispatch
 from .emitter import Emitter
 from .system_prompt_builder import build_system_prompt
@@ -37,10 +38,11 @@ def call_orchestrator(connection_id: str, apigw, debug = True, user_id = None) -
     tool_config: ToolConfig = tool_info_blocks.tool_config
     # print(tool_specs_list)
     for turn in range(MAX_TURNS):
+        # print(history)
         history = prune_history(history)
         emitter.debug_emit(f"Turn {turn+1} history: ", history)
+        #TODO small optimiation splitting full prompt and last turn logic
         system_prompt = build_system_prompt(tool_specs_list, turn, MAX_TURNS) ## turn aware prompt builder
-        
         payload = ConversePayload(modelId="ai21.jamba-1-5-large-v1:0",
                                   system=[system_prompt],
                                   messages=history,
@@ -55,12 +57,14 @@ def call_orchestrator(connection_id: str, apigw, debug = True, user_id = None) -
             break
         tool_uses: List[ToolUse] = response.get_tool_uses()
         # emitter.debug_emit("tool_uses", tool_uses)
-        
-        save_assistant_message(connection_id, response.strip_tool_uses()) # persists and returns message
-        assistant_text = response.get_text()
         history.append(response.output.message)
+        response.output.message.remove_tool_use_blocks()
+        save_assistant_message(connection_id, response) # persists and returns message
+        assistant_text = response.get_text()
         
-        if not tool_uses: # If no tools, it's either the final answer or a nudge
+        # if not tool_uses: # If no tools, it's either the final answer or a nudge
+        #     stopReason: Literal["end_turn", "tool_use", "max_tokens", "stop_sequence"]
+        if response.stopReason == 'end_turn': #or response.stopReason == 'stop_sequence':
             reply = "".join(assistant_text).strip()
             if reply or turn == MAX_TURNS - 1: # If we have a reply, or we've hit max turns, emit and break
                 if reply:
@@ -90,8 +94,15 @@ def call_orchestrator(connection_id: str, apigw, debug = True, user_id = None) -
                         raise
 
         ###################### THIS WILL RETURN TOOL USE BLOCKS
+        print ("checking for tool result blocks\n\n")
         if tool_result_blocks:
-            user_tool_result_entry = Message(role="user", content=tool_result_blocks)
-            # save_user_tool_results(connection_id, tool_result_blocks)
+            tool_results = ""
+            for results in tool_result_blocks:
+                for cont in results.toolResult.content:
+                    tool_results+=cont.to_text()
+            cont  = TextContentBlock(text=tool_results)
+            user_tool_result_entry = Message(role="user", content=[cont])
+            print ("saving blocks: ",user_tool_result_entry )
+            append_message_entry_to_db(connection_id, user_tool_result_entry)#tool_result_blocks)
             history.append(user_tool_result_entry)
             emitter.debug_emit("Tool Results Ready. Re-calling model.",user_tool_result_entry)

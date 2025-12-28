@@ -80,7 +80,6 @@ SPEC = FullToolSpec(
 # ==========================================================
 # Normalization + robust deduping
 # ==========================================================
-
 def normalize_calendar_events(raw_events: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """
     Collapse repeating Google Calendar events.
@@ -88,14 +87,13 @@ def normalize_calendar_events(raw_events: List[Dict[str, Any]]) -> List[Dict[str
     Rules:
     - If an event is recurring, keep ONLY the first occurrence in the range.
     - Non-recurring events are kept as-is.
-    - Google Calendar recurrence expansion is treated as an artifact.
+    - Completion state is derived from extendedProperties.private.
     """
 
     normalized: List[Dict[str, Any]] = []
     seen_recurring: Set[str] = set()
     seen_single: Set[str] = set()
 
-    # Sort so "first" is deterministic (earliest start wins)
     def start_key(e: Dict[str, Any]) -> str:
         return e.get("start", {}).get("dateTime") or e.get("start", {}).get("date") or ""
 
@@ -104,7 +102,28 @@ def normalize_calendar_events(raw_events: List[Dict[str, Any]]) -> List[Dict[str
         end = event["end"].get("dateTime") or event["end"].get("date")
         title = event.get("summary", "")
 
+        private_props = (
+            event.get("extendedProperties", {})
+                 .get("private", {})
+        )
+
+        completed = private_props.get("callstorm_status") == "completed"
+        completed_at = private_props.get("callstorm_completed_at")
+
         recurring_id = event.get("recurringEventId")
+
+        base_event = {
+            "id": event.get("id"),
+            "seriesId": recurring_id,
+            "title": title,
+            "start": start,
+            "end": end,
+            "allDay": "date" in event["start"],
+            "calendar": event.get("calendarName"),
+            "completed": completed,
+            "completedAt": completed_at,
+            "isRecurring": bool(recurring_id),
+        }
 
         # ---- Recurring: keep first only ----
         if recurring_id:
@@ -112,20 +131,7 @@ def normalize_calendar_events(raw_events: List[Dict[str, Any]]) -> List[Dict[str
                 continue
 
             seen_recurring.add(recurring_id)
-
-            normalized.append(
-                {
-                    "id": event.get("id"),
-                    "seriesId": recurring_id,
-                    "title": title,
-                    "start": start,   # first occurrence only
-                    "end": end,
-                    "allDay": "date" in event["start"],
-                    #TODO: Remove the calendar indicator
-                    "calendar": event.get("calendarName"),
-                    "isRecurring": True,
-                }
-            )
+            normalized.append(base_event)
             continue
 
         # ---- Non-recurring ----
@@ -134,19 +140,7 @@ def normalize_calendar_events(raw_events: List[Dict[str, Any]]) -> List[Dict[str
             continue
 
         seen_single.add(event_id)
-
-        normalized.append(
-            {
-                "id": event_id,
-                "seriesId": None,
-                "title": title,
-                "start": start,
-                "end": end,
-                "allDay": "date" in event["start"],
-                "calendar": event.get("calendarName"),
-                "isRecurring": False,
-            }
-        )
+        normalized.append(base_event)
 
     return normalized
 

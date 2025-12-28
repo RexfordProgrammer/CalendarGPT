@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import List, Dict
+from typing import List, Dict, Any
 
 """helpers for interacting with calendar service"""
 def create_calendar_event(service, summary="", 
@@ -52,3 +52,22 @@ def get_calendar_events(service, start_dt: datetime, end_dt: datetime) -> List[D
             all_events.append(event)
 
     return all_events
+
+def get_calendar_event(service, event_id: str) -> Dict[str, Any]:
+    return service.events().get(calendarId="primary", eventId=event_id).execute()
+
+
+def update_calendar_event(
+    service,
+    event_id: str,
+    event_body: Dict[str, Any],
+    apply_to_series: bool = False,
+):
+    if apply_to_series and event_body.get("recurringEventId"):
+        event_id = event_body["recurringEventId"]
+
+    return service.events().patch(
+        calendarId="primary",
+        eventId=event_id,
+        body=event_body,
+    ).execute()

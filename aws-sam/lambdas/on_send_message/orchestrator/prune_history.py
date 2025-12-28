@@ -1,8 +1,8 @@
 
-HISTORY_WINDOW_SOFT_CLIP = 100 # The number of recent messages to always keep
+HISTORY_WINDOW_SOFT_CLIP = 10 # The number of recent messages to always keep
 
 from typing import List
-from .pydantic_types.pydantic_models import Message, ToolResultContentBlock,ToolUseContentBlock
+from .pydantic_types.pydantic_models import Message
 
 
 def prune_history(history: List[Message]) -> List[Message]:
@@ -11,20 +11,10 @@ def prune_history(history: List[Message]) -> List[Message]:
     """
     if not history:
         return []
-    # 1. Hard Clip
-    pruned_history = history[-HISTORY_WINDOW_SOFT_CLIP:]
-    while pruned_history:
-        current_message = pruned_history[0]
-        if (current_message.role=="assistant"):
-            pruned_history.pop(0)
-        is_tool_result_content = any(
-            isinstance(block, ToolResultContentBlock) or  isinstance(block, ToolUseContentBlock)
-            for block in current_message.content
-        )
-        
-        if is_tool_result_content and len(current_message.content) == len(pruned_history[0].content):
-            pruned_history.pop(0)
+    while True:
+        first_message = history[0]
+        if (first_message.role=="assistant"):
+            history.pop(0)
         else:
             break
-
-    return pruned_history
+    return history
