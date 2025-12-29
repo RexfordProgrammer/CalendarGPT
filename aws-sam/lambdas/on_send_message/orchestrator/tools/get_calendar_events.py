@@ -14,6 +14,7 @@ from ..pydantic_types.pydantic_models import (
 from .gsuite_tools.gsuite_auth import get_calendar_service
 from .gsuite_tools.gsuite_calendar_tools import get_calendar_events
 
+COMMON_LANGUAGE_ACTION = "Gathering calendar information..."
 
 # ==========================================================
 # Tool SPEC (AUTHORITATIVE RANGE TOOL)

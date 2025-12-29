@@ -145,7 +145,7 @@ def lambda_handler(event, context):
     return {
         "statusCode": 302,
         "headers": {
-            "Location": "https://www.rexdorchester.com/?google=connected",
+            "Location": "https://www.rexai.info/?google=connected",
             "Cache-Control": "no-store",
         },
     }

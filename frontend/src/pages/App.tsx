@@ -10,19 +10,14 @@ const WS_URL = import.meta.env.VITE_WS_URL;
 const AUTH_STORAGE_KEY = "rex_auth_token";
 
 export default function App() {
-  /* -------------------------
-      State & Persistence
-     ------------------------- */
-  // Lazy initializer: Checks localStorage on initial load
   const [auth, setAuth] = useState<{ token: string } | null>(() => {
     const savedToken = localStorage.getItem(AUTH_STORAGE_KEY);
     return savedToken ? { token: savedToken } : null;
   });
   const startCalendarAuth = () => {
-    // Assuming 'auth.token' is your JWT or 'rex_auth_token' from localStorage
     const token = localStorage.getItem("rex_auth_token");
-    console.log(`https://api.rexdorchester.com/oauth/start?token=${encodeURIComponent(token)}`);
-    window.location.href = `https://api.rexdorchester.com/oauth/start?token=${encodeURIComponent(token)}`;
+    console.log(`https://api.rexai.info/oauth/start?token=${encodeURIComponent(token)}`);
+    window.location.href = `https://api.rexai.info/oauth/start?token=${encodeURIComponent(token)}`;
   };
 
   const [messages, setMessages] = useState<any[]>([]);
@@ -160,7 +155,7 @@ export default function App() {
 
       <div className="futuristic-card relative z-10">
         {/* Header */}
-        <header className="flex items-center justify-between px-2 mb-4 shrink-0">
+        <header className="flex items-center justify-between px-2 mb-4 shrink-0 p-1.5">
           <div className="flex items-center gap-2">
             <div className="p-2 bg-purple-500/20 rounded-lg">
               <Zap size={20} className="text-purple-400 fill-purple-400" />

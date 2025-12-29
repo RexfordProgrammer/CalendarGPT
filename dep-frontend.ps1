@@ -1,13 +1,13 @@
 # Stop on error
 
 $FrontendFolder = Join-Path $PSScriptRoot 'frontend'
-$env:VITE_WS_URL = "wss://ws.rexdorchester.com"
+$env:VITE_WS_URL = "wss://ws.rexai.info"
 Set-Location -Path $FrontendFolder
 npm run build
 # Find the right name using 
 $ErrorActionPreference = "Stop"
 
-$BucketName = "www.rexdorchester.com"
+$BucketName = "rexai.info"
 $BuildDir = Join-Path $FrontendFolder "dist"
 
 Write-Host " Deploying contents of $BuildDir to s3://$BucketName"

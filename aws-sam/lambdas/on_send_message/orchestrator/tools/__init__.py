@@ -15,6 +15,7 @@ from ..pydantic_types.pydantic_models import (
 
 from . import (
     put_calendar_event,
+    delete_calendar_event,
     get_calendar_events,
     get_user_info,
     save_user_info,
@@ -24,6 +25,7 @@ from . import (
 
 ALL_TOOLS = [
     put_calendar_event,
+    delete_calendar_event,
     get_calendar_events,
     get_user_info,
     save_user_info,
@@ -50,15 +52,17 @@ def dispatch(
     bedrock,
     debug: bool = True,
     user_id: str = "rex",
+    emitter=None,
 ) -> ToolResultContentBlock:
     """
     Dispatch a tool by its exact name, execute it, and enforce return type:
     MUST return ToolResultContentBlock or die loudly.
     """
+    
     executed_tool = next((t for t in ALL_TOOLS if name == t.SPEC.toolSpec.name), None)
     if executed_tool is None:
         raise ValueError(f"Unknown tool: {name}")
-
+    emitter.emit(executed_tool.COMMON_LANGUAGE_ACTION)
     result: Any = executed_tool.handle(connection_id, tool_input, tool_use_id, user_id)
 
     # 1) Already correct type

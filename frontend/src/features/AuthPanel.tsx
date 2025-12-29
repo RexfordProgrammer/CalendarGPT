@@ -4,7 +4,7 @@ import { Lock, User, ArrowRight, Sparkles } from "lucide-react";
 /* -------------------------
    API helpers (Same logic, cleaner code)
    ------------------------- */
-const API_BASE = "https://api.rexdorchester.com";
+const API_BASE = "https://api.rexai.info";
 
 async function authRequest(endpoint: "login" | "signup", data: any) {
   const res = await fetch(`${API_BASE}/${endpoint}`, {

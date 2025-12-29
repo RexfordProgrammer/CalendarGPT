@@ -153,10 +153,10 @@ export default function PrivacyPolicy() {
           <p className="mt-2">
             Website:{" "}
             <a
-              href="https://www.rexdorchester.com"
+              href="https://www.rexai.info"
               className="text-purple-400 hover:underline"
             >
-              https://www.rexdorchester.com
+              https://www.rexai.info
             </a>
             <br />
             Email:{" "}

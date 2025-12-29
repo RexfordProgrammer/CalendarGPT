@@ -9,6 +9,7 @@ from ..pydantic_types.pydantic_models import (
 )
 from .user_info_tools.user_info_handler import get_life_domain
 
+COMMON_LANGUAGE_ACTION = "Updating memory..."
 
 
 ALLOWED_LIFE_DOMAINS = [

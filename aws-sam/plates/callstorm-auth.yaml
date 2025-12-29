@@ -29,7 +29,7 @@ Resources:
       StageName: !Ref StageName
       CorsConfiguration:
         AllowOrigins:
-          - https://www.rexdorchester.com
+          - https://www.rexai.info
           - http://localhost:5173
         AllowMethods:
           - GET

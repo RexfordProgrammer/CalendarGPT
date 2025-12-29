@@ -7,7 +7,7 @@ Description: >
 Parameters:
   DomainName:
     Type: String
-    Default: rexdorchester.com
+    Default: rexai.info
 
   CertificateArn:
     Type: String
@@ -70,8 +70,8 @@ Resources:
     Type: AWS::Route53::RecordSet
     DependsOn: CustomDomain
     Properties:
-      HostedZoneName: rexdorchester.com.
-      Name: rexdorchester.com
+      HostedZoneName: rexai.info.
+      Name: rexai.info
       Type: A
       AliasTarget:
         DNSName: !GetAtt CustomDomain.RegionalDomainName

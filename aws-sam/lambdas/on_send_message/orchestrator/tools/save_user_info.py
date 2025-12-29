@@ -12,6 +12,7 @@ from ..pydantic_types.pydantic_models import (
 
 from .user_info_tools.user_info_handler import append_to_life_domain
 
+COMMON_LANGUAGE_ACTION = "Updating memory..."
 
 # ==========================================================
 # Tool SPEC (VALID JSON SCHEMA)

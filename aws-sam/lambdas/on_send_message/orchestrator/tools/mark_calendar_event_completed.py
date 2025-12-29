@@ -17,6 +17,8 @@ from .gsuite_tools.gsuite_calendar_tools import (
     update_calendar_event,
 )
 
+COMMON_LANGUAGE_ACTION = "Marking event completed..."
+
 # ==========================================================
 # Tool SPEC
 # ==========================================================

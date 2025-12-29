@@ -1,12 +1,30 @@
 """ This is just a simple local tester which sets some envs and runs orchestrator"""
-from on_send_message.orchestrator.db_tools import save_user_message #pylint: disable=wrong-import-position
-from on_send_message.orchestrator.agent_orchestrator_main import call_orchestrator #pylint: disable=wrong-import-position
 import os
+
+# ==========================
+# ENV MUST BE SET FIRST
+# ==========================
+os.environ.setdefault("AWS_REGION", "us-east-1")
+os.environ.setdefault("AWS_DEFAULT_REGION", "us-east-1")
+os.environ.setdefault("OAUTH_SERVER_SECRET", "google/oauth/client")
+
+# ==========================
+# NOW SAFE TO IMPORT
+# ==========================
+import json
+import textwrap
+from datetime import datetime
 import random
 import string
 from typing import List
+
+from on_send_message.orchestrator.db_tools import save_user_message
+from on_send_message.orchestrator.agent_orchestrator_main import call_orchestrator
+
+
 import json
 import textwrap
+from datetime import datetime
 
 class DummyApiGw:
     """Pretty terminal renderer for WebSocket payloads"""
@@ -51,10 +69,8 @@ class DummyApiGw:
         print("\n⚙️  Debug")
         print(textwrap.fill(text, width=90))
 
-os.environ["AWS_REGION"] = "us-east-1"
-os.environ["AWS_DEFAULT_REGION"] = "us-east-1"
-# os.environ["AWS_DEFAULT_REGION"] = "us-east-1"
-os.environ["OAUTH_SERVER_SECRET"] = "google/oauth/client"
+
+
 
 
 def generate_random_string(length: int = 10) -> str:

@@ -71,3 +71,9 @@ def update_calendar_event(
         eventId=event_id,
         body=event_body,
     ).execute()
+    
+def delete_calendar_event(service, event_id: str) -> None:
+    service.events().delete(
+        calendarId="primary",
+        eventId=event_id,
+    ).execute()

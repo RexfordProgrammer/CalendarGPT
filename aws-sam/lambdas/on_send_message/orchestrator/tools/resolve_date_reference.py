@@ -14,6 +14,9 @@ from ..pydantic_types.pydantic_models import (
 # Constants
 # ==========================================================
 
+COMMON_LANGUAGE_ACTION = "Refining specific date..."
+
+
 WEEKDAY_INDEX = {
     "monday": 0,
     "tuesday": 1,
