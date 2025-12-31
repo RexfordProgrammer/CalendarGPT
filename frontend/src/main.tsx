@@ -4,9 +4,11 @@ import { BrowserRouter } from "react-router-dom";
 import App from "./pages/App";
 import "@/styles/style.css";
 
+
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <BrowserRouter>
+    <BrowserRouter basename="/app">
       <App />
     </BrowserRouter>
   </React.StrictMode>

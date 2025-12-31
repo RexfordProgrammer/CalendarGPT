@@ -13,7 +13,6 @@ os.environ.setdefault("OAUTH_SERVER_SECRET", "google/oauth/client")
 # ==========================
 import json
 import textwrap
-from datetime import datetime
 import random
 import string
 from typing import List
@@ -24,7 +23,6 @@ from on_send_message.orchestrator.agent_orchestrator_main import call_orchestrat
 
 import json
 import textwrap
-from datetime import datetime
 
 class DummyApiGw:
     """Pretty terminal renderer for WebSocket payloads"""
@@ -66,7 +64,7 @@ class DummyApiGw:
 
     def _print_debug(self, text: str):
         # comment this out if you want silence
-        print("\n⚙️  Debug")
+        print("\n Debug")
         print(textwrap.fill(text, width=90))
 
 

@@ -14,7 +14,6 @@ OAUTH_SECRET_ID = os.environ.get("OAUTH_SERVER_SECRET")
 JWT_SECRET_NAME_PTR = "JWT_SIGNING_SECRET"# os.environ.get("JWT_SECRET_NAME") 
 
 SCOPES = [
-    "https://www.googleapis.com/auth/gmail.readonly",
     "https://www.googleapis.com/auth/calendar",
 ]
 

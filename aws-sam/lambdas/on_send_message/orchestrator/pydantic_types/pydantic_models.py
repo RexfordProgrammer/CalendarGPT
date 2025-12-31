@@ -7,8 +7,14 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Literal, Optional, Union
 import json as pyjson
+import re
 
-from pydantic import BaseModel, model_serializer, ConfigDict
+THINKING_BLOCK_RE = re.compile(
+    r"<thinking>.*?</thinking>",
+    flags=re.DOTALL | re.IGNORECASE,
+)
+
+from pydantic import BaseModel, model_serializer, ConfigDict, Field
 
 
 # ==========================================================
@@ -94,19 +100,19 @@ class ToolSpecsBundle(BaseModel):
 class JsonContent(StringifyMixin, BaseModel):
     """
     JSON payload for a tool result.
-
-    Internal: datajson
-    Wire: { "json": {...} }
+    Bedrock wire format: { "json": {...} }
     """
-    datajson: Dict[str, Any]
+    datajson: Dict[str, Any] = Field(..., alias="json")
+
+    model_config = ConfigDict(populate_by_name=True)
 
     @model_serializer(mode="plain")
     def serialize(self) -> Dict[str, Any]:
+        # This ensures it goes out to Bedrock as {"json": {...}}
         return {"json": self.datajson}
 
     def to_text(self) -> str:
         return pyjson.dumps(self.datajson, indent=2, ensure_ascii=False)
-
 
 class TextContentBlock(StringifyMixin, BaseModel):
     """Simple text block."""
@@ -240,9 +246,25 @@ class ConverseResponse(StringifyMixin, BaseModel):
     def message(self) -> Message:
         return self.output.message
 
-    def get_text(self) -> str:
+    def get_text_blocks(self) -> str:
+        textblocks:TextContentBlock = []
+        for cont in self.message.content:
+            if isinstance(cont, TextContentBlock):
+                textblocks.append(cont)
         return str(self.message)
+    
+    def get_text(self) -> str:
+        text = ""
+        for cont in self.message.content:
+            if isinstance(cont, TextContentBlock):
+                text+= str(cont) + "\n"
+        if text == "":
+            return None
+        return text
 
+    def get_text_no_thinking(self)-> str:
+        return THINKING_BLOCK_RE.sub("", self.get_text())
+    
     def get_tool_uses(self) -> List[ToolUse]:
         return [
             block.toolUse
