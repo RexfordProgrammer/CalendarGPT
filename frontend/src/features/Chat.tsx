@@ -9,11 +9,9 @@ type Message = {
   content: string;
   markdown: boolean;
 };
-
 export const ChatMessage = ({ msg }: { msg: Message }) => {
   const isUser = msg.role === "user";
 
-  // Hide raw system messages if they slip through the filter
   if (msg.role === "system") return null;
 
   return (
@@ -23,10 +21,8 @@ export const ChatMessage = ({ msg }: { msg: Message }) => {
           isUser
             ? "bg-purple-600 text-white rounded-br-none"
             : "bg-white/10 text-gray-100 border border-white/10 rounded-bl-none backdrop-blur-sm"
-        } whitespace-pre-wrap leading-relaxed`} 
+        } leading-relaxed`} 
       >
-        {/* ^^^ whitespace-pre-wrap is the key fix here ^^^ */}
-
         {msg.markdown ? (
           <div className="markdown-content">
             <ReactMarkdown remarkPlugins={[remarkGfm]}>
@@ -34,7 +30,8 @@ export const ChatMessage = ({ msg }: { msg: Message }) => {
             </ReactMarkdown>
           </div>
         ) : (
-          msg.content
+          /* Only apply pre-wrap to non-markdown text */
+          <div className="whitespace-pre-wrap">{msg.content}</div>
         )}
       </div>
     </div>

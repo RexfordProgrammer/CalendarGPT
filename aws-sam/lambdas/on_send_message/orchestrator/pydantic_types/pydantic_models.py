@@ -13,6 +13,10 @@ THINKING_BLOCK_RE = re.compile(
     r"<thinking>.*?</thinking>",
     flags=re.DOTALL | re.IGNORECASE,
 )
+RESPONSE_BLOCK_RE = re.compile(
+    r"<response>.*?</response>",
+    flags=re.DOTALL | re.IGNORECASE,
+)
 
 from pydantic import BaseModel, model_serializer, ConfigDict, Field
 
@@ -262,8 +266,18 @@ class ConverseResponse(StringifyMixin, BaseModel):
             return None
         return text
 
-    def get_text_no_thinking(self)-> str:
-        return THINKING_BLOCK_RE.sub("", self.get_text())
+    def get_text_no_thinking(self) -> str:
+        raw_text = self.get_text()
+        if not raw_text:
+            return None
+        
+        clean_text = THINKING_BLOCK_RE.sub("", raw_text)
+        
+        response_match = re.search(r"<response>(.*?)</response>", clean_text, re.DOTALL | re.IGNORECASE)
+        if response_match:
+            return response_match.group(1).strip()
+            
+        return clean_text.strip()
     
     def get_tool_uses(self) -> List[ToolUse]:
         return [

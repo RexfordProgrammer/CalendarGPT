@@ -20,6 +20,7 @@ from . import (
     get_user_info,
     save_user_info,
     resolve_date_reference,
+    edit_calendar_event,
     mark_calendar_event_completed
 )
 
@@ -30,6 +31,7 @@ ALL_TOOLS = [
     get_user_info,
     save_user_info,
     resolve_date_reference,
+    edit_calendar_event,
     mark_calendar_event_completed
 ]
 

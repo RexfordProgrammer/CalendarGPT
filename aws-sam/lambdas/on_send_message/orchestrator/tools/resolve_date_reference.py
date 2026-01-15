@@ -1,5 +1,6 @@
 from typing import Dict, Any
-from datetime import date, timedelta
+import re
+from datetime import date, timedelta, datetime
 
 from ..pydantic_types.pydantic_models import (
     ToolResultContentBlock,
@@ -37,15 +38,14 @@ RELATIVE_DAYS = {
 # ==========================================================
 # Tool SPEC
 # ==========================================================
-
 SPEC = FullToolSpec(
     toolSpec=ToolSpec(
         name="resolve_date_reference",
         description=(
-            "Resolve natural language date references (e.g., "
-            "'Wednesday', 'next Wednesday', 'last week', "
-            "'saturday after this saturday') into a concrete calendar date. "
-            "Resolution is deterministic and based on the provided current date."
+            "Resolves natural language or explicit date references into ISO dates. "
+            "Supports: 'today', 'tomorrow', 'next week', '2/27/2026', '2026-02-27', "
+            "and complex strings like 'week before 2/27/2026' or 'Friday after next Tuesday'. "
+            "Use this tool to ensure date accuracy before calling calendar tools."
         ),
         inputSchema=ToolInputSchema(
             datajson={
@@ -53,7 +53,7 @@ SPEC = FullToolSpec(
                 "properties": {
                     "reference": {
                         "type": "string",
-                        "description": "Natural language date reference",
+                        "description": "Natural language reference (e.g., 'next week', 'this weekend', 'Tuesday after tomorrow')",
                     },
                     "currentDate": {
                         "type": "string",
@@ -105,49 +105,96 @@ def resolve_simple_weekday(
 # ==========================================================
 # Core resolver
 # ==========================================================
-
 def resolve_reference(ref: str, today: date) -> date:
     ref = ref.strip().lower()
 
     # ----------------------
-    # Relative day phrases
+    # NEW: Handle Explicit ISO Date (YYYY-MM-DD)
+    # ----------------------
+    if re.match(r"^\d{4}-\d{2}-\d{2}$", ref):
+        try:
+            return date.fromisoformat(ref)
+        except ValueError:
+            raise ValueError(f"Invalid ISO date: '{ref}'")
+
+    # ----------------------
+    # NEW: Handle Explicit US Date (MM/DD/YYYY or M/D/YYYY)
+    # ----------------------
+    if re.match(r"^\d{1,2}/\d{1,2}/\d{4}$", ref):
+        try:
+            return datetime.strptime(ref, "%m/%d/%Y").date()
+        except ValueError:
+            raise ValueError(f"Invalid MM/DD/YYYY date: '{ref}'")
+
+    # ----------------------
+    # NEW: Handle "week before <explicit date>"
+    # This specifically addresses the failure you saw in the logs.
+    # ----------------------
+    if ref.startswith("week before "):
+        target_part = ref.replace("week before ", "").strip()
+        # Recursively resolve the target, then subtract 7 days
+        anchor_date = resolve_reference(target_part, today)
+        return anchor_date - timedelta(weeks=1)
+
+    # ----------------------
+    # Existing relative day/week phrases
     # ----------------------
     if ref in RELATIVE_DAYS:
         return today + timedelta(days=RELATIVE_DAYS[ref])
+    
+    # NEW: Logic for "next week" (same day next week)
+    if ref == "next week":
+        return today + timedelta(weeks=1)
 
     # ----------------------
-    # "<weekday> after <anchor>"
+    # "weekend" handling (Inferred as Saturday)
+    # ----------------------
+    if ref == "weekend":
+        # Returns upcoming Saturday. 
+        # (Subtracting 1 from today ensures if it IS Sat, it moves to the next)
+        return next_weekday_after(today - timedelta(days=1), 5)
+
+    # ----------------------
+    # "<weekday/weekend> after <anchor>"
     # ----------------------
     tokens = ref.split()
     if "after" in tokens:
         after_idx = tokens.index("after")
-
         if after_idx == 0 or after_idx == len(tokens) - 1:
             raise ValueError(f"Invalid 'after' usage in '{ref}'")
 
-        target_weekday = tokens[0]
+        target_phrase = tokens[0]
         anchor_phrase = " ".join(tokens[after_idx + 1 :])
 
-        if target_weekday not in WEEKDAY_INDEX:
-            raise ValueError(f"Unknown weekday '{target_weekday}'")
-
         anchor_date = resolve_reference(anchor_phrase, today)
-        return next_weekday_after(anchor_date, WEEKDAY_INDEX[target_weekday])
+
+        if target_phrase == "weekend":
+            return next_weekday_after(anchor_date, 5)
+        
+        if target_phrase in WEEKDAY_INDEX:
+            return next_weekday_after(anchor_date, WEEKDAY_INDEX[target_phrase])
+        
+        raise ValueError(f"Unknown target '{target_phrase}' in 'after' clause")
 
     # ----------------------
-    # "<modifier> <weekday>" OR "<weekday>"
+    # "<modifier> <weekday/weekend>" OR "<weekday>"
     # ----------------------
     if len(tokens) == 1 and tokens[0] in WEEKDAY_INDEX:
         return resolve_simple_weekday(tokens[0], today, None)
 
     if len(tokens) == 2:
-        modifier, weekday = tokens
-        if modifier in {"this", "next", "last"} and weekday in WEEKDAY_INDEX:
-            return resolve_simple_weekday(weekday, today, modifier)
+        modifier, target = tokens
+        if modifier in {"this", "next", "last"}:
+            # Handle "this weekend", "next weekend", etc.
+            if target == "weekend":
+                sat_this_week = resolve_simple_weekday("saturday", today, "this")
+                if modifier == "this": return sat_this_week
+                if modifier == "next": return sat_this_week + timedelta(days=7)
+                if modifier == "last": return sat_this_week - timedelta(days=7)
+            
+            if target in WEEKDAY_INDEX:
+                return resolve_simple_weekday(target, today, modifier)
 
-    # ----------------------
-    # Unsupported reference
-    # ----------------------
     raise ValueError(f"Unrecognized date reference: '{ref}'")
 
 # ==========================================================

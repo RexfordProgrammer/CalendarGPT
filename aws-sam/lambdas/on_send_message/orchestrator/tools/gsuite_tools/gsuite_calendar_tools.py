@@ -77,3 +77,46 @@ def delete_calendar_event(service, event_id: str) -> None:
         calendarId="primary",
         eventId=event_id,
     ).execute()
+
+from datetime import datetime
+from typing import List, Dict, Any
+
+def upsert_calendar_event(
+    service, 
+    event_id: str = None,
+    summary: str = "", 
+    description: str = "", 
+    location: str = "",
+    start_iso: str = "",
+    end_iso: str = "",
+    timezone: str = "America/New_York",
+    recurrence: List[str] = None
+) -> Dict[str, Any]:
+    """
+    Comprehensive tool to Create or Update an event.
+    If event_id is provided, it performs a PATCH. Otherwise, it INSERTS.
+    """
+    event_body = {
+        "summary": summary,
+        "location": location,
+        "description": description,
+        "start": {"dateTime": start_iso, "timeZone": timezone},
+        "end": {"dateTime": end_iso, "timeZone": timezone},
+    }
+
+    if recurrence:
+        event_body["recurrence"] = recurrence
+
+    if event_id:
+        # Update existing
+        return service.events().patch(
+            calendarId="primary",
+            eventId=event_id,
+            body=event_body
+        ).execute()
+    else:
+        # Create new
+        return service.events().insert(
+            calendarId="primary",
+            body=event_body
+        ).execute()

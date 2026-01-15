@@ -19,8 +19,8 @@ def append_to_life_domain(
             "lifeDomain": life_domain,
         },
         UpdateExpression="""
-            SET items = list_append(
-                if_not_exists(items, :empty),
+            SET entries = list_append(
+                if_not_exists(entries, :empty),
                 :new
             )
         """,
@@ -45,4 +45,5 @@ def get_life_domain(
         }
     )
 
-    return resp.get("Item", {}).get("items", [])
+    # Updated to match the new 'entries' keyword
+    return resp.get("Item", {}).get("entries", [])

@@ -45,7 +45,10 @@ def call_orchestrator(connection_id: str, apigw, debug=True, user_id="rex") -> N
     # 1. Load context and specs
     history: List[Message] = build_history_messages(connection_id)
     tool_specs_list: List[FullToolSpec] = tool_specs()
+    # print ("\n\nTools specs list", tool_specs_list)
     tool_info_blocks: ToolSpecsBundle = output_tool_specs()
+    # print ("\n\noutput tools specs", tool_info_blocks)
+
     tool_config: ToolConfig = tool_info_blocks.tool_config
 
     for turn in range(MAX_TURNS):
@@ -91,6 +94,7 @@ def call_orchestrator(connection_id: str, apigw, debug=True, user_id="rex") -> N
             break
 
         # 4. Parallel Tool Execution Phase
+        emitter.debug_emit("[TOOL USE BLOCKS]",tool_uses)
         if tool_uses:
             tool_result_blocks: List[ToolResultContentBlock] = []
             
@@ -125,7 +129,7 @@ def call_orchestrator(connection_id: str, apigw, debug=True, user_id="rex") -> N
             if tool_result_blocks:
                 # Construct the "User" message containing all parallel tool results
                 user_tool_result_entry = Message(role="user", content=tool_result_blocks)
-                
+                emitter.debug_emit("Tool entries: ", user_tool_result_entry)
                 # Update DB and local history for the next iteration of the loop
                 append_message_entry_to_db(connection_id, user_tool_result_entry)
                 history.append(user_tool_result_entry)
