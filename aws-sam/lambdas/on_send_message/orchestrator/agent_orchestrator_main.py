@@ -1,21 +1,21 @@
 '''Orchestrator for Bedrock Converse loop with Parallel Tool Execution'''
 import os
-from typing import List, Dict
+from typing import List
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import boto3
 import botocore
 
 from .db_tools import (
-    build_history_messages, 
-    save_assistant_message, 
+    build_history_messages,
+    save_assistant_message,
     append_message_entry_to_db
 )
 from .pydantic_types.pydantic_models import (
-    ConversePayload, 
-    ConverseResponse, 
+    ConversePayload,
+    ConverseResponse,
     Message,
-    ToolUse, 
-    FullToolSpec, 
+    ToolUse,
+    FullToolSpec,
     ToolConfig,
     ToolSpecsBundle,
     ToolResultContentBlock,
@@ -53,10 +53,10 @@ def call_orchestrator(connection_id: str, apigw, debug=True, user_id="rex") -> N
 
     for turn in range(MAX_TURNS):
         emitter.debug_emit(f"Turn {turn + 1} Logic Start", f"History items: {len(history)}")
-        
+
         # Build fresh system prompt (handles turn-based logic and date context)
         system_prompt = build_system_prompt(tool_specs_list, turn, MAX_TURNS) 
-        
+
         payload = ConversePayload(
             modelId="amazon.nova-lite-v1:0",
             # modelId="ai21.jamba-1-5-large-v1:0",
@@ -103,7 +103,7 @@ def call_orchestrator(connection_id: str, apigw, debug=True, user_id="rex") -> N
                 # Bedrock requires a ToolResult for EVERY ToolUse ID emitted
                 future_to_tool_id = {
                     executor.submit(
-                        dispatch, 
+                        dispatch,
                         tu.name, connection_id, tu.input, tu.toolUseId, 
                         bedrock, debug, user_id, emitter
                     ): tu.toolUseId for tu in tool_uses
