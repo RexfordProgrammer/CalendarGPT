@@ -9,10 +9,26 @@ import { DebugPane } from "../features/DebugPane";
 const WS_URL = import.meta.env.VITE_WS_URL;
 const AUTH_STORAGE_KEY = "rex_auth_token";
 
+function decodeJwtExp(token: string): number | null {
+  try {
+    const payload = token.split(".")[1];
+    const decoded = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")));
+    return typeof decoded.exp === "number" ? decoded.exp : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
   const [auth, setAuth] = useState<{ token: string } | null>(() => {
     const savedToken = localStorage.getItem(AUTH_STORAGE_KEY);
-    return savedToken ? { token: savedToken } : null;
+    if (!savedToken) return null;
+    const exp = decodeJwtExp(savedToken);
+    if (exp && exp * 1000 <= Date.now()) {
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+      return null;
+    }
+    return { token: savedToken };
   });
   const startCalendarAuth = () => {
     const token = localStorage.getItem("rex_auth_token");
@@ -28,6 +44,7 @@ export default function App() {
 
   const socketRef = useRef<WebSocket | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const expiryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   /* -------------------------
       Auth Helpers
@@ -39,12 +56,47 @@ export default function App() {
 
   const handleLogout = () => {
     localStorage.removeItem(AUTH_STORAGE_KEY);
+    if (expiryTimerRef.current) {
+      clearTimeout(expiryTimerRef.current);
+      expiryTimerRef.current = null;
+    }
     setAuth(null);
-    setMessages([]); // Clear chat history on logout
+    setMessages([]);
     if (socketRef.current) {
       socketRef.current.close();
     }
   };
+
+  /* -------------------------
+      Token Expiry Timer
+     ------------------------- */
+  useEffect(() => {
+    if (expiryTimerRef.current) {
+      clearTimeout(expiryTimerRef.current);
+      expiryTimerRef.current = null;
+    }
+    if (!auth?.token) return;
+
+    const exp = decodeJwtExp(auth.token);
+    if (!exp) return;
+
+    const msUntilExpiry = exp * 1000 - Date.now();
+    if (msUntilExpiry <= 0) {
+      handleLogout();
+      return;
+    }
+
+    expiryTimerRef.current = setTimeout(() => {
+      handleLogout();
+    }, msUntilExpiry);
+
+    return () => {
+      if (expiryTimerRef.current) {
+        clearTimeout(expiryTimerRef.current);
+        expiryTimerRef.current = null;
+      }
+    };
+  }, [auth?.token]);
 
   /* -------------------------
       Logger Helper
@@ -85,10 +137,14 @@ export default function App() {
     ws.onclose = (event) => {
       setConnected(false);
       addLog("SYS", `WebSocket Connection Closed (Code: ${event.code})`);
-      
-      // If the token is invalid or expired, the backend likely closes with 4003
-      if (event.code === 4003) {
+
+      if (event.code === 4003 || event.code === 1008) {
         handleLogout();
+      } else if (auth?.token) {
+        const exp = decodeJwtExp(auth.token);
+        if (exp && exp * 1000 <= Date.now()) {
+          handleLogout();
+        }
       }
     };
 

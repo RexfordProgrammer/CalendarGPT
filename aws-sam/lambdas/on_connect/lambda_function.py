@@ -46,23 +46,10 @@ def lambda_handler(event, context):
                 options={"require": ["exp", "iat", "sub"]}
             )
         except jwt.ExpiredSignatureError:
-            logger.warning("JWT expired")
-            return {"statusCode": 401}
-        except jwt.InvalidTokenError as e:
-            logger.warning("Invalid JWT: %s", str(e))
-            return {"statusCode": 401}
-
-        user_id = decoded["sub"]
-        exp = decoded["exp"]
-
-        table = dynamodb.Table(os.environ["WS_CONNECTIONS_TABLE"])
-
-        table.put_item(
-            Item={
-                "connection_id": connection_id,
-                "user_id": user_id,
-                "connected_at": int(time.time()),
-                "jwt_exp": exp,
+            logger.warning("❌ JWT expired")
+            return {
+                "statusCode": 401,
+                "body": json.dumps({"error": "Token expired"})
             }
         )
 
