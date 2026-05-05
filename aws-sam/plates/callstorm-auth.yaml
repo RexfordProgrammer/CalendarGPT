@@ -1,0 +1,236 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Auth HTTP API — OAuth + Login + Signup
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 30
+    MemorySize: 256
+
+Parameters:
+  StageName:
+    Type: String
+    Default: prod
+
+  JwtSigningSecretName:
+    Type: String
+    Default: JWT_SIGNING_SECRET
+    Description: Secrets Manager secret name used to sign JWTs
+
+Resources:
+
+  ############################
+  # HTTP API (Auth)
+  ############################
+  AuthAPI:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: !Ref StageName
+      CorsConfiguration:
+        AllowOrigins:
+          - https://www.rexai.info
+          - http://localhost:5173
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+
+  ############################
+  # CORS preflight catch-all
+  ############################
+  OptionsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: auth_options
+      InlineCode: |
+        def lambda_handler(event, context):
+            origin = event.get("headers", {}).get("origin", "*")
+            return {
+                "statusCode": 200,
+                "headers": {
+                    "Access-Control-Allow-Origin": origin,
+                    "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+                    "Access-Control-Allow-Headers": "Content-Type,Authorization"
+                }
+            }
+      Handler: index.lambda_handler
+      Events:
+        Options:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref AuthAPI
+            Path: /{proxy+}
+            Method: OPTIONS
+
+  ############################
+  # DynamoDB — User Credentials
+  ############################
+  UserCredentialsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub callstorm-user-credentials-${StageName}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: username
+          AttributeType: S
+      KeySchema:
+        - AttributeName: username
+          KeyType: HASH
+      SSESpecification:
+        SSEEnabled: true
+
+  ############################
+  # IAM — Base Policy
+  ############################
+  AuthBasePolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action:
+              - logs:CreateLogGroup
+              - logs:CreateLogStream
+              - logs:PutLogEvents
+            Resource: "*"
+
+  ############################
+  # IAM — Execution Role
+  ############################
+  AuthLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref AuthBasePolicy
+      Policies:
+        - PolicyName: auth-access
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                Resource: "*"
+              - "Effect": "Allow"
+                "Action": 
+                    - s3:*
+                    - s3-object-lambda:*
+                "Resource": "*"
+
+              - Effect: Allow
+                Action:
+                  - secretsmanager:GetSecretValue
+                Resource: "*"
+
+  ############################
+  # OAuth — /oauth/start
+  ############################
+  OAuthStartFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: oauth_start
+      CodeUri: ../lambdas/oauth/
+      Handler: start.lambda_handler
+      Role: !GetAtt AuthLambdaRole.Arn
+      Environment:
+        Variables:
+          OAUTH_SERVER_SECRET: google/oauth/client
+      Events:
+        OAuthStart:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref AuthAPI
+            Path: /oauth/start
+            Method: GET
+
+  ############################
+  # OAuth — /oauth/callback
+  ############################
+  OAuthCallbackFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: oauth_callback
+      CodeUri: ../lambdas/oauth/
+      Handler: callback.lambda_handler
+      Role: !GetAtt AuthLambdaRole.Arn
+      Environment:
+        Variables:
+          OAUTH_SERVER_SECRET: google/oauth/client
+      Events:
+        OAuthCallback:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref AuthAPI
+            Path: /oauth/callback
+            Method: GET
+
+  ############################
+  # Login — POST /login
+  ############################
+  OnLoginFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: on_login
+      CodeUri: ../lambdas/user_auth
+      Handler: login.lambda_handler
+      Role: !GetAtt AuthLambdaRole.Arn
+      Environment:
+        Variables:
+          JWT_SECRET_NAME: !Ref JwtSigningSecretName
+          USER_CREDENTIALS_TABLE: !Ref UserCredentialsTable
+      Events:
+        Login:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref AuthAPI
+            Path: /login
+            Method: POST
+
+  ############################
+  # Signup — POST /signup
+  ############################
+  OnSignupFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: on_signup
+      CodeUri: ../lambdas/user_auth
+      Handler: signup.lambda_handler
+      Role: !GetAtt AuthLambdaRole.Arn
+      Environment:
+        Variables:
+          USER_CREDENTIALS_TABLE: !Ref UserCredentialsTable
+      Events:
+        Signup:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref AuthAPI
+            Path: /signup
+            Method: POST
+
+Outputs:
+  AuthApiId:
+    Value: !Ref AuthAPI
+    Export:
+      Name: Callstorm-AuthApiId
+
+  AuthApiExecutionArn:
+    Value: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${AuthAPI}
+    Export:
+      Name: Callstorm-AuthApiExecutionArn
+
+  UserCredentialsTableName:
+    Value: !Ref UserCredentialsTable

@@ -1,0 +1,264 @@
+"""
+This is where the highest level of the payloads
+(return and transmit) are defined.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Dict, List, Literal, Optional, Union
+import json as pyjson
+
+from pydantic import BaseModel, model_serializer, ConfigDict
+
+
+# ==========================================================
+# Shared stringification mixin
+# ==========================================================
+
+class StringifyMixin:
+    """Provides sane string output for logging/debugging."""
+
+    def to_text(self) -> str:
+        return str(self.model_dump())
+
+    def __str__(self) -> str:
+        return self.to_text()
+
+
+# ==========================================================
+# System prompt
+# ==========================================================
+
+class SystemPrompt(StringifyMixin, BaseModel):
+    """A system prompt content block."""
+    text: str
+
+    def to_text(self) -> str:
+        return self.text
+
+
+# ==========================================================
+# Tool specification models (Bedrock strict)
+# ==========================================================
+
+class ToolInputSchema(BaseModel):
+    """
+    Internal field: datajson
+    Bedrock wire format: { "json": {...} }
+    """
+    datajson: Dict[str, Any]
+
+    model_config = ConfigDict(extra="forbid")
+
+    @model_serializer(mode="plain")
+    def serialize(self) -> Dict[str, Any]:
+        return {"json": self.datajson}
+
+
+class ToolSpec(BaseModel):
+    """The core specification for a single tool."""
+    name: str
+    description: Optional[str] = None
+    inputSchema: ToolInputSchema
+
+
+class FullToolSpec(BaseModel):
+    """Complete tool specification wrapper."""
+    toolSpec: ToolSpec
+
+
+class ToolConfigItem(BaseModel):
+    """Bedrock requires each tool to be wrapped in toolSpec."""
+    toolSpec: ToolSpec
+
+
+class ToolConfig(BaseModel):
+    """Tool configuration passed to Bedrock."""
+    tools: List[ToolConfigItem]
+
+
+class ToolSpecsBundle(BaseModel):
+    """
+    Bundle used internally for:
+    - toolConfig (Bedrock)
+    - specs (prompting / introspection)
+    """
+    tool_config: ToolConfig
+    specs: List[FullToolSpec]
+
+
+# ==========================================================
+# Tool result content blocks
+# ==========================================================
+
+class JsonContent(StringifyMixin, BaseModel):
+    """
+    JSON payload for a tool result.
+
+    Internal: datajson
+    Wire: { "json": {...} }
+    """
+    datajson: Dict[str, Any]
+
+    @model_serializer(mode="plain")
+    def serialize(self) -> Dict[str, Any]:
+        return {"json": self.datajson}
+
+    def to_text(self) -> str:
+        return pyjson.dumps(self.datajson, indent=2, ensure_ascii=False)
+
+
+class TextContentBlock(StringifyMixin, BaseModel):
+    """Simple text block."""
+    text: str
+
+    def to_text(self) -> str:
+        return self.text
+
+
+ToolResultContentType = Union[
+    JsonContent,
+    TextContentBlock,
+    Dict[str, Any],  # legacy / fallback
+]
+
+
+class ToolResult(StringifyMixin, BaseModel):
+    """Result of a tool execution."""
+    toolUseId: str
+    content: List[ToolResultContentType]
+
+    def to_text(self) -> str:
+        rendered: List[str] = []
+        for block in self.content:
+            if isinstance(block, dict):
+                rendered.append(pyjson.dumps(block, indent=2, ensure_ascii=False))
+            else:
+                rendered.append(str(block))
+        return "\n".join(rendered)
+
+
+class ToolResultContentBlock(StringifyMixin, BaseModel):
+    """Block wrapper for a tool result."""
+    toolResult: ToolResult
+
+    def to_text(self) -> str:
+        return self.toolResult.to_text()
+
+
+# ==========================================================
+# Inference configuration
+# ==========================================================
+
+class InferenceConfig(BaseModel):
+    """Configuration for inference."""
+    maxTokens: Optional[int] = None
+    temperature: Optional[float] = None
+    topP: Optional[float] = None
+    stopSequences: Optional[List[str]] = None
+
+
+# ==========================================================
+# Tool use request blocks
+# ==========================================================
+
+class ToolUse(StringifyMixin, BaseModel):
+    """The model's request to use a tool."""
+    toolUseId: str
+    name: str
+    input: Dict[str, Any]
+
+    def to_text(self) -> str:
+        return (
+            f"[TOOL USE] {self.name}\n"
+            f"id={self.toolUseId}\n"
+            f"input={pyjson.dumps(self.input, indent=2, ensure_ascii=False)}"
+        )
+
+
+class ToolUseContentBlock(StringifyMixin, BaseModel):
+    """Block wrapper for a tool use request."""
+    toolUse: ToolUse
+
+    def to_text(self) -> str:
+        return self.toolUse.to_text()
+
+
+# ==========================================================
+# Usage metrics
+# ==========================================================
+
+class Usage(BaseModel):
+    """Token usage metrics."""
+    inputTokens: int
+    outputTokens: int
+
+
+# ==========================================================
+# Message + content blocks
+# ==========================================================
+
+ContentBlock = Union[
+    TextContentBlock,
+    ToolUseContentBlock,
+    ToolResultContentBlock,
+]
+
+
+class Message(StringifyMixin, BaseModel):
+    """A single User or Assistant message."""
+    role: Literal["user", "assistant"]
+    content: List[ContentBlock]
+
+    def to_text(self) -> str:
+        return "\n".join(str(block) for block in self.content)
+
+
+class Output(BaseModel):
+    """The 'output' part of the response."""
+    message: Message
+
+
+# ==========================================================
+# Converse API response
+# ==========================================================
+
+class ConverseResponse(StringifyMixin, BaseModel):
+    """The main response object from the Converse API."""
+    output: Output
+    stopReason: Literal["end_turn", "tool_use", "max_tokens", "stop_sequence"]
+    usage: Usage
+
+    @property
+    def message(self) -> Message:
+        return self.output.message
+
+    def get_text(self) -> str:
+        return str(self.message)
+
+    def get_tool_uses(self) -> List[ToolUse]:
+        return [
+            block.toolUse
+            for block in self.message.content
+            if isinstance(block, ToolUseContentBlock)
+        ]
+
+
+# ==========================================================
+# Converse API request payload
+# ==========================================================
+
+class ConversePayload(BaseModel):
+    """The main request payload for the Converse API."""
+    modelId: str
+    messages: List[Message]
+
+    system: Optional[List[SystemPrompt]] = None
+    inferenceConfig: Optional[InferenceConfig] = None
+    toolConfig: Optional[ToolConfig] = None
+
+    def to_api_json(self) -> str:
+        return self.model_dump_json(exclude_none=True)
+
+    def to_api_dict(self) -> Dict[str, Any]:
+        return self.model_dump(exclude_none=True, mode="json")

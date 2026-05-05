@@ -1,0 +1,99 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  Callstorm DATA stack — DynamoDB tables only.
+  This stack may evolve independently from infra and app stacks.
+
+Parameters:
+  MessagesTableName:
+    Type: String
+    Default: messages
+
+  UserInfoTableName:
+    Type: String
+    Default: userinfo
+
+Resources:
+
+  ############################
+  # Messages Table
+  ############################
+  MessagesTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Ref MessagesTableName
+      BillingMode: PAY_PER_REQUEST
+
+      AttributeDefinitions:
+        - AttributeName: connectionId
+          AttributeType: S
+
+      KeySchema:
+        - AttributeName: connectionId
+          KeyType: HASH
+
+      # Optional TTL (safe to add later)
+      # TimeToLiveSpecification:
+      #   AttributeName: ttl
+      #   Enabled: true
+
+
+  ############################
+  # UserInfo Table
+  ############################
+  UserInfoTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Ref UserInfoTableName
+      BillingMode: PAY_PER_REQUEST
+
+      AttributeDefinitions:
+        - AttributeName: username
+          AttributeType: S
+        - AttributeName: lifeDomain
+          AttributeType: S
+
+      KeySchema:
+        - AttributeName: username
+          KeyType: HASH
+        - AttributeName: lifeDomain
+          KeyType: RANGE
+
+      # Example future GSI (commented, safe to enable later)
+      # GlobalSecondaryIndexes:
+      #   - IndexName: LifeDomainIndex
+      #     KeySchema:
+      #       - AttributeName: lifeDomain
+      #         KeyType: HASH
+      #     Projection:
+      #       ProjectionType: ALL
+
+
+Outputs:
+
+  MessagesTableName:
+    Description: Messages table name
+    Value: !Ref MessagesTable
+    Export:
+      Name: Callstorm-MessagesTableName
+
+  MessagesTableArn:
+    Description: Messages table ARN
+    Value: !GetAtt MessagesTable.Arn
+    Export:
+      Name: Callstorm-MessagesTableArn
+
+  UserInfoTableName:
+    Description: UserInfo table name
+    Value: !Ref UserInfoTable
+    Export:
+      Name: Callstorm-UserInfoTableName
+
+  UserInfoTableArn:
+    Description: UserInfo table ARN
+    Value: !GetAtt UserInfoTable.Arn
+    Export:
+      Name: Callstorm-UserInfoTableArn

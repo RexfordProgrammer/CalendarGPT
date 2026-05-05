@@ -1,0 +1,93 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Callstorm INFRA stack — stable API Gateway, domain, DNS, IAM.
+  This stack should change rarely.
+
+Parameters:
+  DomainName:
+    Type: String
+    Default: rexai.info
+
+  CertificateArn:
+    Type: String
+    Description: ACM cert ARN (must be in us-east-1)
+
+  StageName:
+    Type: String
+    Default: prod
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 30
+    MemorySize: 256
+
+Resources:
+
+  ############################
+  # WebSocket API (stable)
+  ############################
+  WebSocketApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: CallstormWebSocketApi
+      ProtocolType: WEBSOCKET
+      RouteSelectionExpression: "$request.body.action"
+
+  WebSocketStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref WebSocketApi
+      StageName: !Ref StageName
+      AutoDeploy: true
+
+
+  ############################
+  # Custom Domain
+  ############################
+  CustomDomain:
+    Type: AWS::ApiGatewayV2::DomainName
+    Properties:
+      DomainName: !Ref DomainName
+      DomainNameConfigurations:
+        - CertificateArn: !Ref CertificateArn
+          EndpointType: REGIONAL
+
+  ApiMapping:
+    Type: AWS::ApiGatewayV2::ApiMapping
+    DependsOn: WebSocketStage
+    Properties:
+      DomainName: !Ref CustomDomain
+      ApiId: !Ref WebSocketApi
+      Stage: !Ref StageName
+
+
+  ############################
+  # Route53
+  ############################
+  DomainAliasRecord:
+    Type: AWS::Route53::RecordSet
+    DependsOn: CustomDomain
+    Properties:
+      HostedZoneName: rexai.info.
+      Name: rexai.info
+      Type: A
+      AliasTarget:
+        DNSName: !GetAtt CustomDomain.RegionalDomainName
+        HostedZoneId: !GetAtt CustomDomain.RegionalHostedZoneId
+
+
+
+Outputs:
+
+  WebSocketApiId:
+    Description: API ID for WebSocket API
+    Value: !Ref WebSocketApi
+    Export:
+      Name: Callstorm-WebSocketApiId
+
+  WebSocketStageName:
+    Value: !Ref StageName
+    Export:
+      Name: Callstorm-WebSocketStage
