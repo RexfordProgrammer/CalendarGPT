@@ -201,6 +201,27 @@ Resources:
             Method: POST
 
   ############################
+  # Refresh — POST /refresh
+  ############################
+  OnRefreshFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: on_refresh
+      CodeUri: ../lambdas/user_auth
+      Handler: refresh.lambda_handler
+      Role: !GetAtt AuthLambdaRole.Arn
+      Environment:
+        Variables:
+          JWT_SECRET_NAME: !Ref JwtSigningSecretName
+      Events:
+        Refresh:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref AuthAPI
+            Path: /refresh
+            Method: POST
+
+  ############################
   # Signup — POST /signup
   ############################
   OnSignupFunction:
